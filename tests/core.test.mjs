@@ -1,0 +1,91 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {readGame, variation, prefix, annotated, formatScore, splitGames} from '../src/game.mjs'
+import {classify, grade, explain, lineReason, estimate, stats, idea} from '../src/review.mjs'
+import {localEngine} from '../scripts/node-engine.mjs'
+
+const book=JSON.parse(fs.readFileSync('data/book.json'))
+const sample=fs.readFileSync('data/century.pgn','utf8')
+const {scores}=JSON.parse(fs.readFileSync('data/century.json'))
+const game=readGame(sample,book)
+const reviews=classify(game,scores)
+
+test('all published lines replay legally from the correct position and have explanations',()=>{
+  for (const [i,lines] of scores.entries()){
+    const pos=game.positions[i]
+    for(const line of lines){
+      const pv=variation(pos,line,16)
+      assert.equal(pv.length,line.pv.length)
+      const text=lineReason(pos,pv,line)
+      assert.ok(text && !/undefined|NaN/.test(text))
+    }
+    assert.doesNotMatch(explain(game,scores,reviews,i),/undefined|NaN/)
+  }
+  assert.equal(reviews[34].label,'Brilliant')
+  assert.equal(reviews[34].offer.take.captured,'q')
+  assert.equal(reviews[35].label,'Mistake')
+  assert.match(explain(game,scores,reviews,34),/queen on b6.*Ne2\+/)
+  assert.equal(stats(game,reviews,'w').n,41)
+  assert.equal(stats(game,reviews,'b').n,41)
+})
+test('PGN round trip preserves main line, evaluation, result and explanation',()=>{
+  const pgn=annotated(game,scores,reviews,explain)
+  assert.match(pgn,/\[%eval -3.32\] Brilliant.*queen on b6/)
+  const imported=readGame(pgn,book)
+  assert.equal(imported.result,'0-1')
+  assert.deepEqual(imported.moves.map(m=>m.lan),game.moves.map(m=>m.lan))
+  assert.equal(splitGames(pgn+'\r\n\r\n'+sample).length,2)
+})
+test('tolerates common move lists, standard annotations, comments, variations and opening transpositions',()=>{
+  for(const input of ['1. e4 e5 2. Nf3 Nc6 3. Bb5','e4, e5, Nf3, Nc6, Bb5','e2e4 e7e5 g1f3 b8c6 f1b5',
+      '1.e4 {[%clk 0:05:00]} e5 2.Nf3 $1 (2.Bc4) Nc6 3.Bb5 *']){
+    const g=readGame(input,book)
+    assert.equal(g.moves.length,5)
+    assert.match(g.opening,/Ruy Lopez/)
+    assert.ok(g.moves.at(-1).book)
+  }
+  assert.equal(readGame('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. 0-0').moves.at(-1).san,'O-O')
+  assert.equal(readGame('1. d4 Nf6 2. c4 e6 3. Nc3 Bb4',book).opening,readGame('1. c4 Nf6 2. Nc3 e6 3. d4 Bb4',book).opening)
+})
+test('standard FEN starts, promotions, black-to-move numbering, draws and en passant',()=>{
+  const g=readGame('[SetUp "1"]\n[FEN "7k/8/8/8/8/8/1p6/7K b - - 0 37"]\n\n37... b1=Q+ *')
+  assert.equal(g.moves[0].promotion,'q')
+  assert.equal(prefix(g.moves[0]),'37... ')
+  assert.equal(g.moves[0].book,false)
+  assert.match(idea(readGame('1.e4 a6 2.e5 d5 3.exd6').moves[4]),/en passant/)
+  const rep=readGame('Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8')
+  assert.equal(rep.positions.at(-1).end,'Threefold repetition')
+  assert.equal(rep.result,'1/2-1/2')
+  const stale=readGame('[SetUp "1"]\n[FEN "7k/5K2/8/6Q1/8/8/8/8 w - - 0 1"]\n\n1. Qg6')
+  assert.equal(stale.positions.at(-1).end,'Stalemate')
+})
+test('rejects illegal moves and unsupported variants',()=>{
+  assert.throws(()=>readGame('1.e4 e5 2.e5'),/Illegal move/)
+  assert.throws(()=>readGame('[Variant "Crazyhouse"]\n\n1. e4'),/standard chess/)
+  assert.throws(()=>readGame(''))
+})
+test('both sides are graded from their own perspective, with White-oriented display',()=>{
+  const g=readGame('1. e4 e5')
+  const entry=(cp,move)=>[{cp,pv:[move],mate:null}]
+  assert.equal(grade(g,[entry(0,'a2a3'),entry(-300,'a7a6')],1).label,'Blunder')
+  assert.equal(grade(g,[null,entry(0,'a7a6'),entry(300,'a2a3')],2).label,'Blunder')
+  assert.equal(grade(g,[entry(0,'e2e4'),entry(-20,'a7a6')],1).label,'Best')
+  assert.equal(estimate(0,2000),.5)
+  assert.equal(formatScore({mate:-3,cp:-29997}),'−M3')
+  assert.equal(formatScore({mate:0,cp:-30000}),'0–1')
+})
+test('live WASM engine sees checkmate for White, returns two legal lines and stops at game over',async()=>{
+  const g=readGame('e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#')
+  const e=localEngine()
+  try {
+    await e.ready()
+    const a=await e.evaluate(g,6,10), b=await e.evaluate(g,7,10)
+    assert.equal(a[0].mate,1)
+    assert.equal(a.length,2)
+    assert.equal(variation(g.positions[6],a[0])[0].san,'Qxf7#')
+    assert.equal(b[0].mate,0)
+    assert.equal(b[0].cp,30000)
+    assert.equal(b[0].pv.length,0)
+  } finally {e.close()}
+})

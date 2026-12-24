@@ -1,0 +1,15 @@
+{
+  "name": "tempo-chess-review",
+  "version": "1.2.0",
+  "private": true,
+  "description": "Local Stockfish game review for standard chess",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/server.mjs",
+    "test": "node scripts/build.mjs && node --test tests/app.test.mjs tests/core.test.mjs tests/server.test.mjs",
+    "refresh-data": "node scripts/prepare.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+Tempo-Source.zip
+dist/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.log
+*.dat
+*.pgn
+!data/century.pgn
