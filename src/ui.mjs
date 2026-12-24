@@ -1,5 +1,5 @@
 import { Chess } from '../vendor/chess.mjs'
-import { names, value, opponent, side, prefix, readGame, tag, variation, formatScore } from './game.mjs'
+import { names, value, opponent, side, prefix, readGame, tag, variation, formatScore, clockText } from './game.mjs'
 import { browserWorker, createEngine, inPageEngine } from './engine.mjs'
 import { classify, grade, stats, explain, lineReason, grades, isCritical } from './review.mjs'
 import { icon } from './icons.mjs'
@@ -204,6 +204,21 @@ function graph() {
     '<div class="labels"><span>+5</span><span>0</span><span>−5</span></div><div class="cursor" style="left:'+X(current)+'%">'+(selected?'<i style="top:'+Y(selected.cp)+'%"></i>':'')+'</div>'+
     '<div class="ticks"><span>0</span>'+ticks+'<span style="left:100%">'+game.moves.at(-1).number+'</span></div></div>'
 }
+function moveTiming(time, compact=false) {
+  if (!time) return ''
+  const {elapsed, elapsedEstimated, spent, estimated, remaining} = time
+  const duration = (ms, approx) => (approx?'≈':'') + (ms<60000 ? ms/1000+'s' : clockText(ms))
+  const at = elapsed !== null ? 'At '+duration(elapsed,elapsedEstimated) : ''
+  const took = spent !== null ? duration(spent,estimated)+' spent' : ''
+  const clock = remaining !== null ? clockText(remaining) : ''
+  const details = [at,took,clock && clock+' left'].filter(Boolean)
+  const hint = details.join(' · ') + (estimated || (at && elapsedEstimated) ? ' (≈ estimated from clocks and increment)' : '')
+  if (compact) {
+    return '<span class="moveTime" title="'+hint+'" aria-label="'+hint+'">'+
+      '<span>'+(at || took)+'</span>'+(clock?'<span>'+icon('clock',12)+clock+'</span>':'')+'</span>'
+  }
+  return '<div class="timing" title="'+hint+'">'+icon('clock',15)+details.map(t=>'<span>'+t+'</span>').join('')+'</div>'
+}
 function drawCoach() {
   const {game,current:i,scores,reviews,line,error} = state
   const m=game.moves[i-1], pos=game.positions[i], review=reviews[i], score=scores[i]?.[0]
@@ -229,7 +244,7 @@ function drawCoach() {
   $('coach').innerHTML='<div class="spread"><h2>'+(label?badge(label,'featured'):'')+title+
     (label?'<span style="color:'+grades[label][1]+'">'+label+'</span>':'')+'</h2>'+
     '<button class="eval" data-act="details" title="How was this move graded?">'+formatScore(score,2)+icon('info',14)+'</button></div>'+
-    '<p>'+html(expl)+'</p>'+
+    moveTiming(m?.time)+'<p>'+html(expl)+'</p>'+
     '<div class="suggestions">'+(compare?'<button data-act="better" title="Explore the engine’s choice instead">'+icon('line',17)+'Best move <b>'+compare.san+'</b></button>':'')+
     (suggest?'<button data-act="line" title="Explore the best continuation">'+(compare?'':icon('line',18))+(i?'Best reply':'Best move')+' <b>'+suggest.san+'</b></button>':pos.end?'<strong>'+html(pos.end)+'</strong>':'')+
     (suggest?'<button class="textLink" data-act="line">Show line '+icon('next',16)+'</button>':'')+'</div>'
@@ -257,7 +272,7 @@ function drawList(centerSelected, incremental=false) {
       game.moves.forEach((m,k)=>{
         const i=k+1
         if(!rows.has(m.number)) rows.set(m.number,{})
-        rows.get(m.number)[m.color]='<button class="move '+(current===i?'selected':'')+'" data-act="jump" data-id="'+i+'"><b>'+m.san+'</b>'+badge(reviews[i]?.label)+'<span class="muted">'+formatScore(scores[i]?.[0])+'</span></button>'
+        rows.get(m.number)[m.color]='<button class="move '+(m.time?'timed ':'')+(current===i?'selected':'')+'" data-act="jump" data-id="'+i+'"><b>'+m.san+'</b>'+badge(reviews[i]?.label)+'<span class="muted">'+formatScore(scores[i]?.[0])+'</span>'+moveTiming(m.time,true)+'</button>'
       })
       list.innerHTML=[...rows].map(([n,row])=>'<div class="moveRow"><span>'+n+'.</span>'+(row.w||'<div></div>')+(row.b||'<div></div>')+'</div>').join('')
     }

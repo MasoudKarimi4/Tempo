@@ -11,6 +11,47 @@ export function splitGames(text) {
     .split(/\n(?=\s*\[Event\s+")|(?<=1-0|0-1|1\/2-1\/2|\*)\s*\n\s*\n(?=\[|\d+\.)/)
     .map(s => s.trim()).filter(Boolean)
 }
+// PGN clocks are recorded after a move. Keep the original tags for export and
+// do arithmetic in milliseconds so a premove can be distinguished from no data.
+function parseTime(raw) {
+  if (!raw || !/^(?:\d{1,6}:){0,2}\d{1,6}(?:\.\d{1,6})?$/.test(raw)) return null
+  const parts = raw.split(':').map(Number)
+  if (parts.slice(1).some(n=>n>=60)) return null
+  return Math.round(parts.reduce((total,n)=>total*60+n,0)*1000)
+}
+export function clockText(ms) {
+  const pad = n => String(n).padStart(2,'0')
+  const hours = Math.floor(ms/3600000)
+  const fraction = ms%1000 ? String(ms%1000).padStart(3,'0').replace(/0+$/,'') : ''
+  return (hours ? hours+':' : '') + pad(Math.floor(ms/60000)%60) + ':' +
+    pad(Math.floor(ms/1000)%60) + (fraction ? '.'+fraction : '')
+}
+function moveTimer(control, fromStart) {
+  // Only a single period with a fixed increment has an unambiguous clock delta.
+  const tc = control?.match(/^(\d{1,7})(?:\+(\d{1,6}(?:\.\d{1,3})?))?$/)
+  const base = fromStart && tc ? Number(tc[1])*1000 : null
+  const increment = tc ? Math.round(Number(tc[2] || 0)*1000) : null
+  const previous = {w:base,b:base}
+  let elapsed = fromStart ? 0 : null, elapsedEstimated = false
+  return (color,comment='') => {
+    const clk = comment.match(/\[%clk\s+([\d:.]+)\s*\]/i)?.[1]
+    const emt = comment.match(/\[%emt\s+([\d:.]+)\s*\]/i)?.[1]
+    const remaining = parseTime(clk), recorded = parseTime(emt)
+    let spent = recorded
+    if (spent === null && remaining !== null && previous[color] !== null && increment !== null) {
+      const delta = previous[color] + increment - remaining
+      if (delta >= 0) spent = delta
+    }
+    // A gap invalidates this player's next delta and the running game total.
+    previous[color] = remaining
+    elapsed = elapsed !== null && spent !== null ? elapsed + spent : null
+    if (remaining === null && recorded === null) return null
+    const estimated = recorded === null && spent !== null
+    elapsedEstimated ||= estimated
+    return {clk:remaining === null ? null : clk, emt:recorded === null ? null : emt,
+      remaining, spent, estimated, elapsed, elapsedEstimated}
+  }
+}
 export function readGame(input, openings = {}) {
   const pgn = input.trim().replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ')
     .replace(/^[^[";\n].*$/gm, line => line.replace(/\b0-0-0\b/g,'O-O-O').replace(/\b0-0\b/g,'O-O').replace(/½[-–]½/g,'1/2-1/2').replace(/([1-8+#?!]),\s*/g,'$1 '))
@@ -41,6 +82,7 @@ export function readGame(input, openings = {}) {
   const positions = [], moves = []
   let opening = '', book = start === DEFAULT_POSITION
   const clocks = {w:'',b:''}
+  const timing = moveTimer(headers.TimeControl, start === DEFAULT_POSITION)
   const addPosition = last => {
     const end = board.isCheckmate() ? 'Checkmate' : board.isStalemate() ? 'Stalemate'
       : board.isInsufficientMaterial() ? 'Insufficient material'
@@ -53,12 +95,12 @@ export function readGame(input, openings = {}) {
     if (positions[i].end) throw new Error('Moves found after the game ended.')
     const number = board.moveNumber()
     board.move(m)
-    const clock = comments.get(m.after)?.match(/\[%clk\s+([\d:.]+)\]/)?.[1]
-    if (clock) clocks[m.color] = clock.replace(/^0:/,'').replace(/\.\d+$/,'')
+    const time = timing(m.color, comments.get(m.after))
+    clocks[m.color] = time?.clk ? clockText(time.remaining) : ''
     const found = openings[board.hash()]
     if (found && start === DEFAULT_POSITION) opening = found
     book = book && !!found
-    moves.push({ ...m, number, book })
+    moves.push({ ...m, number, book, time })
     addPosition(i === history.length-1)
   }
   const final = positions.at(-1)
@@ -97,13 +139,16 @@ export function annotated(game, scores, reviews, explanation) {
   for (const [i,m] of game.moves.entries()) {
     chess.move(m.lan)
     const score = scores[i+1]?.[0], review = reviews[i+1]
-    if (!score || !review) continue
+    const tags = [m.time?.clk && '[%clk '+m.time.clk+']', m.time?.emt && '[%emt '+m.time.emt+']'].filter(Boolean)
+    if (!score || !review) {
+      if (tags.length) chess.setComment(tags.join(' '))
+      continue
+    }
     const best = variation(game.positions[i], scores[i][0], 5)
     const reply = variation(game.positions[i+1], score, 4)
     const ev = score.mate === 0 ? 'Checkmate' : '[%eval ' + (score.mate ? '#'+score.mate : (score.cp/100).toFixed(2)) + ']'
     const text = explanation?.(game,scores,reviews,i+1) || ''
-    const clock = game.positions[i+1].clocks[m.color]
-    chess.setComment([ev, clock ? '[%clk '+clock+']' : '', review.label+'.', text,
+    chess.setComment([ev, ...tags, review.label+'.', text,
       'Best line ' + best.map(b=>b.san).join(' ') + '.', reply.length ? 'Continuation '+reply.map(b=>b.san).join(' ')+'.' : ''].filter(Boolean).join(' '))
   }
   return chess.pgn()

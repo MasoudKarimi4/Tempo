@@ -52,6 +52,8 @@ test('bundled app starts and navigates every position, tab and branch',()=>{
   assert.equal(get('board').innerHTML.match(/data-square/g).length,64)
   assert.match(get('coach').innerHTML,/Brilliant/)
   assert.match(get('coach').innerHTML,/Qxc3/)
+  assert.doesNotMatch(get('coach').innerHTML,/class="timing"/)
+  assert.doesNotMatch(get('list').innerHTML,/class="moveTime"/)
   action('line')
   assert.equal(state.line.moves[0].san,'Qxc3')
   action('rank',1)
@@ -120,6 +122,24 @@ test('browser worker evaluates a pasted game and saves the review',async()=>{
   assert.equal(state.game.moves.length,4)
   assert.equal(state.done,true)
 })
+test('timed reviews show the move timestamp, duration and clock in the right positions after reopening',async()=>{
+  const {state,action,get,importText}=start()
+  importText('[TimeControl "60+1"]\n\n1. f3 {[%clk 0:00:59.6]} e5 {[%clk 0:00:59.1]} 2. g4 {[%clk 0:00:58.1]} Qh4# {[%clk 0:00:58.3]} 0-1')
+  await finish(state)
+  action('demo')
+  action('open',0)
+  action('jump',3)
+  assert.match(get('coach').innerHTML,/At ≈5.8s.*≈2.5s spent.*00:58.1 left/)
+  assert.match(get('list').innerHTML,/At ≈5.8s.*00:58.1/)
+  assert.match(get('bottomPlayer').innerHTML,/00:58.1/)
+  action('flip')
+  assert.match(get('topPlayer').innerHTML,/00:58.1/)
+  action('line')
+  assert.doesNotMatch(get('coach').innerHTML,/class="timing"/)
+  action('back')
+  action('first')
+  assert.doesNotMatch(get('coach').innerHTML,/class="timing"/)
+})
 test('unresponsive worker triggers automatic in-page Stockfish, without reimport',async()=>{
   const {state,get,env,importText}=start()
   let terminated=false
@@ -161,7 +181,7 @@ test('public archive picker filters variants, handles names and imports a Chess.
   env.fetch=async url=>{
     calls.push(url)
     return {ok:true,json:async()=>url.endsWith('archives')?{archives:['https://api.chess.com/pub/player/bob/games/2026/05']}:
-      {games:[{rules:'chess960',pgn},{rules:'chess',pgn,end_time:1000,
+      {games:[{rules:'chess960',pgn},{rules:'chess',pgn,end_time:1000,time_control:'600',
         white:{username:'Alice',rating:1420},black:{username:'Bob',rating:1450,result:'win'},time_class:'rapid'}]}}
   }
   action('importTab','api')
@@ -173,6 +193,10 @@ test('public archive picker filters variants, handles names and imports a Chess.
   await finish(state)
   assert.equal(state.flips,true)
   assert.equal(state.game.positions[1].clocks.w,'10:00')
+  assert.match(get('coach').innerHTML,/At ≈0s.*10:00 left/)
+  action('jump',3)
+  assert.doesNotMatch(get('coach').innerHTML,/class="timing"/)
+  assert.doesNotMatch(get('topPlayer').innerHTML,/class="clock"/)
   assert.equal(state.game.players.b.rating,'1450')
 })
 test('multi-game file picker and invalid input',async()=>{

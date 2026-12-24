@@ -1,4 +1,4 @@
-# Tempo 1.2
+# Tempo 1.3
 
 [Open Tempo on GitHub Pages](https://masoudkarimi4.github.io/Tempo/)
 
@@ -23,6 +23,10 @@ Use **Import game** to choose any of these inputs.
 Tempo analyzes standard chess. It reads the main line, including PGN starting positions, castling, promotion, en passant, and clock annotations. It ignores side variations in the source. Use it for completed games and personal study.
 
 ## Explore the game
+
+In timed games, **Moves** shows when each move happened and the player's remaining clock. Select a move to see the time spent on it. For example, **At ≈5.8s · ≈2.5s spent · 00:58.1 left** means the move ended about 5.8 seconds into play. Times of a minute or longer use minutes and seconds.
+
+Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when provided. The **≈** symbol marks an estimate from a player's clock change plus the increment. Game time adds both players' move times, so pauses, clock rounding and lag adjustments can differ from real time. A missing duration breaks the running total. Unsupported time controls still show recorded values, and games without timing keep the original layout. Annotated exports preserve recorded times only.
 
 The chart shows the evaluation after each move, capped at ±5 pawns for display. Select a move on the chart or in the list. Scores are from White's perspective. A positive score favors White, a negative score favors Black and M denotes a forced mate. The vertical bar follows board orientation. Its number is the magnitude for the favored side.
 

@@ -105,7 +105,10 @@ async function findGames(month) {
     const data=await fetchJson(month)
     if(request.signal.aborted) return
     choices=data.games.filter(g=>g.rules==='chess' && g.pgn).sort((a,b)=>b.end_time-a.end_time).map(g=>({
-      pgn:g.pgn,white:g.white.username,black:g.black.username,flips:g.black.username.toLowerCase()===user,url:g.url,
+      pgn:!/^\s*\[TimeControl\s/im.test(g.pgn) && /^\d{1,7}(?:\+\d{1,6})?$/.test(g.time_control)
+        ? '[TimeControl "'+g.time_control+'"]\n'+(g.pgn.trimStart().startsWith('[')?'':'\n')+g.pgn.trimStart()
+        : g.pgn,
+      white:g.white.username,black:g.black.username,flips:g.black.username.toLowerCase()===user,url:g.url,
       date:new Date(g.end_time*1000).toLocaleDateString()+' · '+g.time_class+' · '+g.white.rating+' / '+g.black.rating,
       result:g.white.result==='win'?'1–0':g.black.result==='win'?'0–1':'½–½'
     }))
