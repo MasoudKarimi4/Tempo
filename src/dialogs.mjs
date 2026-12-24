@@ -135,7 +135,10 @@ function settings() {
   modal('Settings','<label for="depth">Analysis depth</label><select id="depth">'+options.map(([v,n])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
     '<p class="help">Stockfish 19 Lite runs on one CPU thread. Deeper searches take longer and can change move grades.</p>'+
     '<label for="theme">Board color</label><select id="theme">'+['walnut','sage','slate'].map(t=>'<option value="'+t+'" '+(prefs.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select>'+
-    check('coords','Board coordinates')+check('arrows','Best move arrow')+check('animations','Animate pieces')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
+    '<label for="boardArrow">Board arrow</label><select id="boardArrow">'+
+    [['move','Best move · turn just played'],['reply','Best reply · side to move'],['off','Off']].map(([v,n])=>'<option value="'+v+'" '+((prefs.showArrows?prefs.arrowMode:'off')===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
+    '<p class="help">Green shows the recommended move for the turn you just reviewed. Blue shows the best reply. In a line, the arrow follows the next step.</p>'+
+    check('coords','Board coordinates')+check('animations','Animate pieces')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
     '<div class="row buttons"><button class="outline" data-act="save">Save settings</button><button class="primary" data-act="reanalyze">Save & reanalyze</button></div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
 }
 function details(){
@@ -172,7 +175,10 @@ function dialogAction(act,id) {
     case 'save':case 'reanalyze':
       prefs.depth=Number($('depth').value)
       prefs.theme=$('theme').value
-      for(const k of ['coords','arrows','dark','animations']) prefs[k]=$(k).checked
+      const arrow=$('boardArrow').value
+      prefs.showArrows=arrow!=='off'
+      if(prefs.showArrows) prefs.arrowMode=arrow
+      for(const k of ['coords','dark','animations']) prefs[k]=$(k).checked
       prefs.sound=$('soundEnabled').checked
       showSettings()
       $('modal').close()

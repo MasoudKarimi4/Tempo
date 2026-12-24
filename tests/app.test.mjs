@@ -32,8 +32,9 @@ function stub() {
   return {classList:{toggle(){},remove(){},add(){}},setAttribute(){},dataset:{},innerHTML:'',value:'',
     focus(){},querySelector(){return null},showModal(){this.open=true},close(){this.open=false}}
 }
-function start() {
+function start(settings) {
   const elements=new Map(), storage=new Map()
+  if(settings)storage.set('tempo:settings',JSON.stringify(settings))
   const get=id=>{if(!elements.has(id)) elements.set(id,stub());return elements.get(id)}
   const document={getElementById:get, querySelector:get, querySelectorAll:()=>[],addEventListener(){},documentElement:stub()}
   const env={...globals,document,window:{addEventListener(){}},Worker,
@@ -63,6 +64,9 @@ test('bundled app starts and navigates every position, tab and branch',()=>{
   assert.equal(state.current,34)
   action('flip')
   assert.ok(get('board').innerHTML.startsWith('<div data-square="h1"'))
+  assert.match(get('board').innerHTML,/class="hint"/)
+  action('arrows')
+  assert.doesNotMatch(get('board').innerHTML,/class="hint"/)
   action('arrows')
   assert.match(get('board').innerHTML,/class="hint"/)
   for(let i=0;i<=82;i++){
@@ -76,6 +80,54 @@ test('bundled app starts and navigates every position, tab and branch',()=>{
   for(const opt of ['options','settings','details','licenses','library','import'])action(opt)
   action('importTab','file')
   action('importTab','api')
+})
+test('board recommends the reviewed turn without changing position or opening a line',()=>{
+  const {action,get,state,render}=start({arrows:false})
+  const board=()=>get('board').innerHTML
+  action('next')
+  assert.equal(state.current,35)
+  assert.equal(state.game.moves[34].san,'Bxb6')
+  assert.equal(state.line,null)
+  assert.match(board(),/data-square="b6" class="sq [^"]*moved/)
+  assert.match(board(),/data-kind="move" data-move="a3c3".*translate\(250 550\)/)
+  action('flip')
+  assert.match(board(),/data-kind="move" data-move="a3c3".*translate\(550 250\)/)
+  action('better')
+  assert.equal(state.line.moves[0].san,'Qxc3')
+  assert.ok(board().includes('data-kind="line" data-move="'+state.line.moves[1].lan+'"'))
+  action('last')
+  assert.doesNotMatch(board(),/class="hint"/)
+  action('back')
+  assert.match(board(),/data-move="a3c3"/)
+  state.scores[34]=undefined
+  state.reviews[35]=undefined
+  render()
+  assert.doesNotMatch(board(),/class="hint"/)
+  action('first')
+  assert.ok(board().includes('data-move="'+state.scores[0][0].pv[0]+'"'))
+})
+test('arrow settings persist and the toolbar restores the last choice even in variations',()=>{
+  const {action,get,env}=start()
+  const saveArrow=value=>{
+    action('settings')
+    get('boardArrow').value=value
+    get('depth').value='11'
+    get('theme').value='sage'
+    action('save')
+  }
+  action('next')
+  saveArrow('reply')
+  assert.match(get('board').innerHTML,/data-kind="reply" data-move="e6c4"/)
+  saveArrow('off')
+  assert.doesNotMatch(get('board').innerHTML,/class="hint"/)
+  action('better')
+  assert.doesNotMatch(get('board').innerHTML,/class="hint"/)
+  const restored=start(JSON.parse(env.localStorage.getItem('tempo:settings')))
+  assert.doesNotMatch(restored.get('board').innerHTML,/class="hint"/)
+  restored.action('arrows')
+  assert.match(restored.get('board').innerHTML,/data-kind="reply" data-move="a3c3"/)
+  restored.action('last')
+  assert.doesNotMatch(restored.get('board').innerHTML,/class="hint"/)
 })
 test('castling animates both pieces in either direction and obeys preferences and reduced motion',()=>{
   const {action,get,env,render}=start()
@@ -98,6 +150,7 @@ test('castling animates both pieces in either direction and obeys preferences an
   action('settings')
   assert.match(get('modalBody').innerHTML,/Animate pieces.*id="animations" checked/)
   get('animations').checked=false
+  get('boardArrow').value='move'
   get('depth').value='11'
   get('theme').value='sage'
   action('save')

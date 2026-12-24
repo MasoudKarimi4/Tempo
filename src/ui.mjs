@@ -16,7 +16,8 @@ function notice(message) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(()=>$('toast').classList.remove('show'),3300)
 }
-const prefs = {depth:11,theme:'walnut',dark:false,arrows:false,coords:true,sound:true,animations:true,...keep('settings',{})}
+const {arrows:legacyReplies,...storedPrefs}=keep('settings',{})
+const prefs = {depth:11,theme:'walnut',dark:false,showArrows:true,arrowMode:legacyReplies?'reply':'move',coords:true,sound:true,animations:true,...storedPrefs}
 const state = {tab:'moves', flips:false, current:0, line:null, timer:null, engine:null}
 const imageSet = Object.fromEntries(Object.entries(DATA.pieces).map(([k,svg])=>[k,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replaceAll('#000','#222222').replaceAll('#fff','#fffdfa'))]))
 const pieceImg = (c,t) => '<img draggable="false" alt="" src="'+imageSet[c+t.toUpperCase()]+'">'
@@ -181,6 +182,16 @@ function animateStep(previous, current) {
     }
   }
 }
+function boardArrow({game,current:i,line,scores}) {
+  if(line) return {kind:'line',move:line.moves[line.step]?.lan}
+  if(i && prefs.arrowMode==='reply') {
+    return {kind:'reply',move:game.positions[i].end ? null : scores[i]?.[0]?.pv?.[0]}
+  }
+  // The reviewed move starts one ply before the visible position.
+  const last=game.moves[i-1]
+  const best=scores[Math.max(0,i-1)]?.[0]?.pv?.[0]
+  return {kind:'move',move:last?.san.endsWith('#') ? last.lan : best}
+}
 function drawBoard(animate=false) {
   const {game, current:i, flips, line, reviews, scores} = state
   const pos = line?.step ? {fen:line.moves[line.step-1].after} : game.positions[line?.base??i]
@@ -203,21 +214,22 @@ function drawBoard(animate=false) {
       (p?pieceImg(p.color,p.type):'')+
       (label && last?.to===sq ? badge(label,'marker'+(k<8?' low':'')+(k%8===7?' inset':'')):'')+'</div>'
   }
-  const hint = line ? line.moves[line.step]?.lan : prefs.arrows && scores[i]?.[0].pv[0]
+  const {kind,move:candidate} = boardArrow(state)
+  const hint = prefs.showArrows && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(candidate) ? candidate : null
   if (hint) {
     const a = indexSquare(hint.slice(0,2)), b = indexSquare(hint.slice(2,4))
     const x = j => j%8*100+50, y = j => Math.floor(j/8)*100+50
     const angle = Math.atan2(y(b)-y(a),x(b)-x(a))*180/Math.PI
     const len = Math.hypot(x(b)-x(a),y(b)-y(a))
-    squares += '<svg class="hint" viewBox="0 0 800 800"><g transform="translate('+x(b)+' '+y(b)+') rotate('+angle+')"><path d="M-9 0 -54 -31V-12H-'+(len-10)+'v24H-54v19Z"/></g></svg>'
+    squares += '<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800"><g transform="translate('+x(b)+' '+y(b)+') rotate('+angle+')"><path d="M-9 0 -54 -31V-12H-'+(len-10)+'v24H-54v19Z"/></g></svg>'
   }
-  const frame={game,fen:pos.fen,last,flips,coords:prefs.coords,label,hint}
+  const frame={game,fen:pos.fen,last,flips,coords:prefs.coords,label,hint,kind}
   const same=painted && painted.game===game && painted.fen===frame.fen && painted.flips===flips &&
     painted.coords===frame.coords && painted.last===last
   const target=$('board')
   if(same && target.children?.length) {
     // Engine updates should not detach a piece in the middle of its animation.
-    if(painted.label!==label || painted.hint!==hint) {
+    if(painted.label!==label || painted.hint!==hint || painted.kind!==kind) {
       const fresh=document.createElement('template')
       fresh.innerHTML=squares
       target.querySelectorAll('.marker,.hint').forEach(el=>el.remove())
@@ -230,7 +242,10 @@ function drawBoard(animate=false) {
     if(animate) animateStep(painted,frame)
   }
   painted=frame
-  $('board').setAttribute('aria-label',side(board.turn())+' to move. '+(last?prefix(last)+last.san:'Starting position')+'. '+(label||''))
+  $('coach').dataset.arrow=hint ? kind : ''
+  const arrowLabel = kind==='line'?'Next move in line':kind==='reply'?'Best reply':'Best move'
+  $('board').setAttribute('aria-label',side(board.turn())+' to move. '+(last?prefix(last)+last.san:'Starting position')+'. '+(label||'')+
+    (hint?' '+arrowLabel+' from '+hint.slice(0,2)+' to '+hint.slice(2)+'.':''))
   const evaluation = line ? scores[line.base][line.rank] : scores[i]?.[0]
   const score = (evaluation?.cp??0)*(flips?-1:1)
   const height = evaluation?.mate!==null && evaluation ? score>0?100:0 : 50+43*Math.tanh(score/520)
@@ -242,7 +257,9 @@ function drawBoard(animate=false) {
     ['first','prev'].includes(act)?(line?.step??i)===0:(line?.step??i)===count
   $('play').innerHTML=icon(state.timer?'pause':'play')
   $('play').setAttribute('aria-label',state.timer?'Pause':'Play moves')
-  document.querySelector('[data-act="arrows"]').setAttribute('aria-pressed',String(!!prefs.arrows))
+  const arrowButton=document.querySelector('[data-act="arrows"]')
+  arrowButton.setAttribute('aria-pressed',String(prefs.showArrows))
+  arrowButton.title=arrowLabel+' arrow (A)'
 }
 
 function graph() {
@@ -403,6 +420,11 @@ function explore(base,rank=0){
   render(true,false,true)
 }
 function action(act,id) {
+  if(act==='arrows'){
+    prefs.showArrows=!prefs.showArrows
+    showSettings()
+    return drawBoard()
+  }
   if(act==='sound'){
     prefs.sound=!prefs.sound
     showSettings()
@@ -420,7 +442,6 @@ function action(act,id) {
     case 'jump':if(state.tab==='summary')state.tab='moves';return jump(+id,true)
     case 'step':return jump(+id)
     case 'flip':state.flips=!state.flips;return drawBoard()
-    case 'arrows':prefs.arrows=!prefs.arrows;showSettings();return drawBoard()
     case 'review':case 'back':state.line=null;state.tab='moves';return render(true,false,true)
     case 'better':return explore(state.current-1)
     case 'line':return explore(state.current)

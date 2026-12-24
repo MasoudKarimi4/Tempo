@@ -2,7 +2,7 @@
 
 **[Open Tempo](https://masoudkarimi4.github.io/Tempo/)** · [Import a game](#first-review) · [How grading works](#how-the-review-works) · [Run locally](#run-build-and-test-the-source)
 
-Review completed chess games with Stockfish 19 Lite. Compare your moves with engine recommendations, step through alternative lines and export an annotated PGN.
+Review completed chess games with Stockfish 19 Lite. Compare your moves with engine recommendations, step through alternative lines and export an annotated PGN. See the [development roadmap](ROADMAP.md) for planned features.
 
 Open **Tempo.html** in a current desktop browser. The complete chess review app is in that one file. There is no installation, account or API key. Use the optional Node server below if your browser limits local storage or archive requests for downloaded files.
 
@@ -32,7 +32,11 @@ Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when
 
 The chart shows the evaluation after each move, capped at ±5 pawns for display. Select a move on the chart or in the list. Scores are from White's perspective. A positive score favors White, a negative score favors Black and M denotes a forced mate. The vertical bar follows board orientation. Its number is the magnitude for the favored side.
 
-**Best move** explores an alternative to the move just played. **Best reply** and **Show line** continue from the position now on the board. Both offer up to two engine lines. Within a line the navigation controls step through the variation and the evaluation is the score at its root. The arrow marks the next move of that variation.
+The **green arrow** shows what Stockfish recommended for the turn you just reviewed. The played move stays on the board. For example, step forward to 18.Bxb6 in the sample game. The highlighted squares show the bishop move and the arrow runs from a3 to c3 for 18.Qxc3.
+
+Use **Settings → Board arrow** to switch to a **blue arrow** for the best reply or choose **Off**. The arrow button under the board and **A** toggle visibility and remember your last choice. If you previously enabled reply arrows, Tempo keeps that setting.
+
+**Best move** explores an alternative to the move just played. **Best reply** and **Show line** continue from the position now on the board. Both offer up to two engine lines. Within a line the navigation controls step through the variation and the evaluation is the score at its root. When enabled, the arrow marks the next move of that variation.
 
 **Key moments** collects big errors, missed opportunities and exceptional moves. **Summary** shows the largest loss, grade counts and both accuracy estimates. The numbers change as Stockfish works. Wait for the depth indicator to replace the position count before exporting an annotated PGN from the three-dot menu. This creates a new annotated main line. Keep the original file if you want its existing commentary or variations.
 
@@ -42,7 +46,7 @@ The chart shows the evaluation after each move, capped at ±5 pawns for display.
 | Home or End | First or last position |
 | Space | Play or pause with focus outside buttons |
 | F | Flip board |
-| A | Toggle best move arrow |
+| A | Hide or restore the board arrow |
 | M | Toggle move sounds |
 | Escape | Leave the variation or close a dialog |
 
