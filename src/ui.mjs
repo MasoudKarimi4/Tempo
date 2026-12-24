@@ -221,7 +221,9 @@ function drawBoard(animate=false) {
     const x = j => j%8*100+50, y = j => Math.floor(j/8)*100+50
     const angle = Math.atan2(y(b)-y(a),x(b)-x(a))*180/Math.PI
     const len = Math.hypot(x(b)-x(a),y(b)-y(a))
-    squares += '<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800"><g transform="translate('+x(b)+' '+y(b)+') rotate('+angle+')"><path d="M-9 0 -54 -31V-12H-'+(len-10)+'v24H-54v19Z"/></g></svg>'
+    // Each square spans 100 units. Leave the source piece visible and point at the target's center.
+    const shaft = len-35
+    squares += '<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800"><g transform="translate('+x(b)+' '+y(b)+') rotate('+angle+')"><path d="M0 0 -36 -26V-11H-'+shaft+'v22H-36V26Z"/></g></svg>'
   }
   const frame={game,fen:pos.fen,last,flips,coords:prefs.coords,label,hint,kind}
   const same=painted && painted.game===game && painted.fen===frame.fen && painted.flips===flips &&

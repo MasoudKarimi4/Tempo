@@ -73,7 +73,7 @@ nav .current{color:var(--text)}
 .sq img.moving{z-index:2}
 .sq small{position:absolute;top:.55cqw;left:.7cqw;font-weight:800;font-size:1.96cqw;line-height:1;z-index:1}
 .sq .file{top:auto;left:auto;right:.7cqw;bottom:.55cqw}
-.hint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:#00865a;opacity:.84;z-index:2;stroke:#fff9;stroke-width:2;stroke-linejoin:round}
+.hint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:#00865a;opacity:.7;z-index:2}
 .hint[data-kind=reply]{fill:#1764ce}
 .badge{color:white;background:var(--badge);display:inline-grid;place-items:center;flex:none;width:19px;height:19px;font-size:12px;letter-spacing:-.5px;border-radius:50%;line-height:1;font-weight:800;vertical-align:middle}
 .badge svg{width:70%;height:70%;stroke-width:2.5}
