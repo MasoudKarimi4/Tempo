@@ -77,6 +77,70 @@ test('bundled app starts and navigates every position, tab and branch',()=>{
   action('importTab','file')
   action('importTab','api')
 })
+test('castling animates both pieces in either direction and obeys preferences and reduced motion',()=>{
+  const {action,get,env,render}=start()
+  const calls=[]
+  get('board').querySelector=selector=>({querySelector:()=>({
+    classList:{add(){}},animate(frames){calls.push([selector,frames[0].transform])}
+  })})
+  action('jump',7)
+  assert.equal(calls.length,0)
+  action('next')
+  assert.deepEqual(calls,[['[data-square="g8"]','translate(-25cqw,0cqw)'],['[data-square="f8"]','translate(25cqw,0cqw)']])
+  render()
+  action('flip')
+  assert.equal(calls.length,2)
+  action('prev')
+  assert.deepEqual(calls.slice(2).map(c=>c[0]),['[data-square="e8"]','[data-square="h8"]'])
+  env.window.matchMedia=()=>({matches:true})
+  action('next')
+  env.window.matchMedia=()=>({matches:false})
+  action('settings')
+  assert.match(get('modalBody').innerHTML,/Animate pieces.*id="animations" checked/)
+  get('animations').checked=false
+  get('depth').value='11'
+  get('theme').value='sage'
+  action('save')
+  action('prev')
+  assert.equal(calls.length,4)
+  assert.equal(JSON.parse(env.localStorage.getItem('tempo:settings')).animations,false)
+})
+test('captures, en passant and promotions animate the right pieces on the right squares',()=>{
+  const {get,loadGame,action}=start(),events=[]
+  const sprite=key=>({
+    classList:{add(){}},
+    animate(frames){events.push([key,frames[0].transform?'slide':'fade']);return {}},
+    cloneNode(){return sprite(key+' pawn')}
+  })
+  get('board').querySelector=selector=>{
+    const key=selector.match(/"([a-h][1-8])"/)[1]
+    return {querySelector:()=>sprite(key),append(){},animate(){},
+      insertAdjacentHTML(){this.lastElementChild=sprite(key+' captured')}}
+  }
+  loadGame('1.e4 a6 2.e5 d5 3.exd6',{ply:4,cached:{scores:[]}})
+  action('next')
+  action('prev')
+  assert.deepEqual(events,[['d6','slide'],['d5 captured','fade'],['e5','slide'],['d5','fade']])
+  events.length=0
+  loadGame('[SetUp "1"]\n[FEN "7k/8/8/8/8/8/1p6/7K b - - 0 37"]\n\n37... b1=Q+ *',{ply:0,cached:{scores:[]}})
+  action('next')
+  assert.deepEqual(events,[['b1 pawn','slide'],['b1','fade']])
+})
+test('touch gestures go forward and back, ignoring scrolls, taps and canceled swipes',()=>{
+  const {state,get}=start(),board=get('board')
+  board.setPointerCapture=()=>{}
+  const pointer=(x,y)=>({pointerType:'touch',isPrimary:true,pointerId:42,clientX:x,clientY:y})
+  const swipe=(dx,dy)=>{board.onpointerdown(pointer(130,140));board.onpointerup(pointer(130+dx,140+dy))}
+  swipe(-65,5)
+  assert.equal(state.current,35)
+  swipe(70,0)
+  swipe(-42,80)
+  swipe(-12,0)
+  board.onpointerdown(pointer(100,100))
+  board.onpointercancel()
+  board.onpointerup(pointer(0,100))
+  assert.equal(state.current,34)
+})
 test('sound distinguishes moves, captures and castling, and ignores redraws and muted navigation',()=>{
   const {state,action,env,render}=start(),played=[]
   env.Audio=class {
@@ -170,6 +234,9 @@ test('fresh analysis of a long game works without cached scores or network acces
   await finish(state)
   assert.equal(state.fallback,false)
   assert.equal(state.depth,11)
+  assert.equal(state.verifying,false)
+  assert.ok(state.scores.some(lines=>lines[0].depth===13))
+  assert.ok(state.scores.filter(lines=>lines[0].depth===13).length<=12)
   assert.equal(state.scores.filter(Boolean).length,83)
   assert.equal(state.reviews.filter(Boolean).length,82)
   assert.equal(state.current,50)

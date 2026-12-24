@@ -109,6 +109,42 @@ test('both sides are graded from their own perspective, with White-oriented disp
   assert.equal(formatScore({mate:-3,cp:-29997}),'−M3')
   assert.equal(formatScore({mate:0,cp:-30000}),'0–1')
 })
+test('a sound sacrifice can be declined, but a trade, poor follow-up or stale second line is not Brilliant',()=>{
+  const pos=readGame('1.e4 e5 2.Nf3 Nc6 3.Bc4 d6 4.Bxf7+ Ke7')
+  const line=(move,cp,depth=12)=>({pv:[move],cp,depth})
+  // Use controlled engine scores to isolate grade rules from search noise.
+  const lines=[]
+  lines[6]=[line('c4f7',240),line('e1g1',30)]
+  lines[7]=[line('e8f7',240)]
+  assert.equal(grade(pos,lines,7).label,'Brilliant')
+  assert.equal(grade(pos,lines,7).offer.net,2)
+  lines[7][0].cp=-80
+  assert.equal(grade(pos,lines,7).label,'Best')
+  lines[7][0].cp=240
+  lines[6][1].depth=9
+  assert.equal(grade(pos,lines,7).label,'Best')
+  lines[6][1].depth=12
+  pos.moves[6].book=true
+  assert.equal(grade(pos,lines,7).label,'Book')
+  const trade=readGame('1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Bxc6')
+  lines[6][0].pv=['b5c6']
+  assert.ok(!grade(trade,lines,7).offer)
+})
+test('Great needs a genuine alternative and a critical gain or save, not an obvious recapture',()=>{
+  const pos=readGame('1.e4 d5 2.exd5 Qxd5 3.Nc3')
+  const line=(lan,cp)=>({pv:[lan],cp,depth:11})
+  const lines=[,[line('d7d5',0),line('e7e6',280)],[line('e4d5',0)]]
+  assert.equal(grade(pos,lines,2).label,'Great')
+  lines[1][1].cp=45
+  assert.equal(grade(pos,lines,2).label,'Best')
+  lines[1].pop()
+  assert.equal(grade(pos,lines,2).label,'Best')
+  const swap=readGame('1.e4 d5 2.exd5 c6 3.dxc6 Nxc6')
+  lines[5]=[line('b8c6',-270),line('b7c6',30)]
+  lines[6]=[line('g1f3',-265)]
+  assert.equal(grade(swap,lines,6).label,'Best')
+  assert.equal(reviews[36].label,'Great')
+})
 test('live WASM engine sees checkmate for White, returns two legal lines and stops at game over',async()=>{
   const g=readGame('e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#')
   const e=localEngine()

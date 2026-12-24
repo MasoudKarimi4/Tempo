@@ -15,19 +15,37 @@ export function estimate(cp, rating) {
   return 1/(1+Math.exp(-cp*scale))
 }
 
-// Estimate the immediate material at stake. Account for a legal recapture,
-// captures made on this move and pieces that were already hanging.
-function sacrifice(m, next) {
+// Short, legal exchanges on the offered square. Each side can stop trading.
+// This filters ordinary swaps without treating a pinned defender as a recapture.
+function exchange(board, square, depth) {
+  if (!depth) return 0
+  let best=0
+  for(const move of board.moves({verbose:true})) {
+    if(move.to!==square || !move.captured) continue
+    board.move(move)
+    const gain=value[move.captured]+(move.promotion ? value[move.promotion]-1 : 0)
+    best=Math.max(best,gain-exchange(board,square,depth-1))
+    board.undo()
+  }
+  return best
+}
+function sacrifice(m, gap) {
   const board = new Chess(m.after)
   const initial = new Chess(m.before)
   const candidates = board.moves({verbose:true}).filter(t => value[t.captured] >= 3)
   let offer
   for(const take of candidates) {
-    if(take.to !== m.to && initial.isAttacked(take.to,take.color) && take.lan !== next?.lan) continue
+    if (take.to!==m.to && initial.isAttacked(take.to,take.color)) {
+      const uncovers=initial.attackers(take.to,m.color).includes(m.from) &&
+        !board.attackers(take.to,m.color).includes(m.to)
+      // Allow a critical queen offer even when the opponent declines it.
+      if(!uncovers && !(take.captured==='q' && gap>=.16)) continue
+    }
+    const risk=value[take.captured]-(value[m.captured]||0)
+    if(risk<2) continue
     board.move(take)
-    const recapture = board.moves({verbose:true}).some(r => r.to === take.to)
+    const net=risk-exchange(board,take.to,3)
     board.undo()
-    const net = value[take.captured] - (value[m.captured]||0) - (recapture ? value[take.piece] : 0)
     if (net >= 2 && (!offer || offer.net < net)) offer = { net, take }
   }
   return offer
@@ -44,10 +62,23 @@ export function grade(game, scores, i, previous) {
   const gap = before[1] ? Math.max(0, start - chance(before[1])) : 0
   const loss = best ? 0 : Math.max(0,start-end)
   const missedWin = !best && previous?.loss >= .1 && start >= .74 && end <= .58
-  const offer = best && end >= .46 && before[1] && chance(before[1]) < .81 && gap >= .025 && !m.san.endsWith('#')
-    ? sacrifice(m, game.moves[i]) : null
+  const prior=game.moves[i-2], second=before[1]
+  // A safe knight recapturing a pawn is routine too. Keep risky exchange
+  // sacrifices eligible when a more valuable piece lands under attack.
+  const routineRecapture=prior?.captured && m.captured && prior.to===m.to &&
+    (value[m.piece]<=value[m.captured] || !new Chess(m.after).isAttacked(m.to,opponent(m.color)))
+  // Require two distinct options at comparable depths and a sound position
+  // both before and after. Do not award routine book moves or automatic wins.
+  const comparable=second?.pv?.[0] && second.pv[0]!==m.lan &&
+    (before[0].depth==null || second.depth===before[0].depth)
+  const special=best && comparable && !m.book && !game.positions[i].end && !routineRecapture &&
+    Math.min(start,end)>=.42 && end>=start-.09 && chance(second)<.76
+  const offer=special && !m.promotion && end>=.46 && gap>=.055 ? sacrifice(m,gap) : null
+  const defense=special && chance(second)<.32 && end>=.42
+  const breakthrough=special && chance(second)<.61 && end>=.66
+  const great=special && (defense || breakthrough) && gap>=.14 && end-chance(second)>=.12
   const label = offer ? 'Brilliant'
-    : best && gap >= .15 && start > .35 && chance(before[1]) < .75 ? 'Great'
+    : great ? 'Great'
     : missedWin ? 'Miss'
     : m.book && loss < .05 ? 'Book'
     : best ? 'Best' : loss < .02 ? 'Excellent' : loss < .05 ? 'Good'
@@ -192,7 +223,11 @@ export function explain(game, scores, reviews, i) {
     return m.san+' '+consequence+'. Instead, '+better[0].san+' '+idea(better[0])+'.'
   }
   const main = m.san+' '+idea(m)+'.'
-  if (review.label==='Great') return main+' The next choice, '+alt.san+', would leave '+side(m.color)+' with a much worse evaluation ('+formatScore(options[1])+').'
+  if (review.label==='Great') {
+    const threat=options[1].mate && Math.sign(options[1].mate)!==multiplier(m.color)
+    const why=threat ? 'allows a forced mate' : review.end<.6 ? 'leaves '+side(m.color)+' in trouble' : 'gives up much of the advantage'
+    return main+' The next choice, '+alt.san+', '+why+' ('+formatScore(options[1])+').'
+  }
   if (review.label==='Book') return main+' This position is part of established opening theory.'
   if (picked.mate && Math.sign(picked.mate)===multiplier(m.color)) return main+' '+side(m.color)+' can now force mate in '+Math.abs(picked.mate)+'.'
   if (!review.best) return main+' Stockfish slightly prefers '+better[0].san+', which '+idea(better[0])+'.'

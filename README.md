@@ -1,12 +1,14 @@
-# Tempo 1.3
+[![Tempo — Chess analysis in your browser. See Fischer’s brilliant 17...Be6 against Byrne.](tempo-banner.svg)](https://masoudkarimi4.github.io/Tempo/)
 
-[Open Tempo on GitHub Pages](https://masoudkarimi4.github.io/Tempo/)
+**[Open Tempo](https://masoudkarimi4.github.io/Tempo/)** · [Import a game](#first-review) · [How grading works](#how-the-review-works) · [Run locally](#run-build-and-test-the-source)
 
 Review completed chess games with Stockfish 19 Lite. Compare your moves with engine recommendations, step through alternative lines and export an annotated PGN.
 
 Open **Tempo.html** in a current desktop browser. The complete chess review app is in that one file. There is no installation, account or API key. Use the optional Node server below if your browser limits local storage or archive requests for downloaded files.
 
 Use the speaker button or **M** to toggle move sounds, including distinct effects for captures and castling. Tempo saves this preference in your browser.
+
+Step through the game or an engine line to see each piece move. Disable **Animate pieces** in Settings for instant moves. Tempo also respects your device’s reduced motion preference. On a phone, swipe left across the board for the next move or right to go back. The playback controls stay at the bottom in portrait mode.
 
 The engine loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
 
@@ -45,6 +47,10 @@ The chart shows the evaluation after each move, capped at ±5 pawns for display.
 | Escape | Leave the variation or close a dialog |
 
 ## How the review works
+
+**Great** highlights a critical defense or breakthrough that clearly beats the second engine choice. **Brilliant** requires a sound material offer worth at least two points after accounting for captures and a short sequence of legal recaptures. The opponent can decline the offer. Both grades require distinct alternatives and exclude book moves, routine recaptures and game-ending moves.
+
+In Quick and Balanced worker reviews, Tempo checks up to six candidates again at two extra plies, prioritizing sacrifices. The final grades use the deeper results when available. The in-page fallback skips this extra pass.
 
 Stockfish 19 Lite runs with one worker and a 32 MiB hash table. Searches use MultiPV 2 and preserve the move history. The small neural network fits in the standalone file. The full build has greater playing strength and much higher storage requirements. Depth 11 is the default. Depth 8 is faster. Depth 15 or 18 is useful when a tactical verdict matters. The example was evaluated at depth 15. Results can change with depth and search history.
 

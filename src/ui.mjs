@@ -16,7 +16,7 @@ function notice(message) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(()=>$('toast').classList.remove('show'),3300)
 }
-const prefs = {depth:11,theme:'walnut',dark:false,arrows:false,coords:true,sound:true,...keep('settings',{})}
+const prefs = {depth:11,theme:'walnut',dark:false,arrows:false,coords:true,sound:true,animations:true,...keep('settings',{})}
 const state = {tab:'moves', flips:false, current:0, line:null, timer:null, engine:null}
 const imageSet = Object.fromEntries(Object.entries(DATA.pieces).map(([k,svg])=>[k,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replaceAll('#000','#222222').replaceAll('#fff','#fffdfa'))]))
 const pieceImg = (c,t) => '<img draggable="false" alt="" src="'+imageSet[c+t.toUpperCase()]+'">'
@@ -42,7 +42,7 @@ function loadGame(pgn, options={}) {
   Object.assign(state,{game, isDemo, scores, depth:result?.depth || prefs.depth,
     current:Math.min(game.moves.length,options.ply ?? (isDemo?34:1)), flips:options.flips??false,
     reviews:classify(game,scores), tab:'moves',line:null, engine:null, error:'', done:!!result,
-    starting:!result, fallback:!!result?.fallback})
+    starting:!result, verifying:false, fallback:!!result?.fallback})
   if ($('modal').open) $('modal').close()
   $('meta').innerHTML = icon('book',16)+'<span title="'+html(game.opening)+'">'+html(game.opening)+'</span>'+
       (game.result!=='*'?'<b>·</b><strong>'+html(game.result.replace(/-/g,'–'))+'</strong>':'')
@@ -76,9 +76,30 @@ async function analyze() {
             last = performance.now()
           }
         }
+        // Recheck both sides of a special move at a higher depth, sharing
+        // positions between adjacent candidates. Keep this pass bounded.
+        if(transport===browserWorker && depth<15) {
+          const checks=new Set()
+          const candidates=classify(game,scores).map((r,i)=>({r,i}))
+            .filter(({r})=>r?.label==='Brilliant'||r?.label==='Great')
+            .sort((a,b)=>Number(!!b.r.offer)-Number(!!a.r.offer)||b.r.gap-a.r.gap)
+          for(const {i} of candidates.slice(0,6)) {checks.add(i-1);checks.add(i)}
+          state.verifying=checks.size>0
+          if(state.verifying) graph()
+          const deeper=new Map()
+          for(const i of checks) {
+            const lines=await active.evaluate(game,i,depth+2)
+            if(state.engine!==active) return
+            deeper.set(i,lines)
+          }
+          // Publish matched scores together, keeping the original review intact on timeout.
+          for(const [i,lines] of deeper) scores[i]=lines
+          state.verifying=false
+        }
         break
       } catch(err) {
         if(state.game!==game) return
+        if(state.verifying) {state.verifying=false;break}
         if(transport===inPageEngine) throw err
         active?.close()
         active=state.engine=null
@@ -119,7 +140,48 @@ function indexSquare(square) {
   const i = (8-Number(square[1]))*8+square.charCodeAt(0)-97
   return state.flips?63-i:i
 }
-function drawBoard() {
+// Only animate a single legal step. A jump, flip or switch between unrelated
+// lines must never imply that a piece travelled across several positions.
+let painted
+function animateStep(previous, current) {
+  if (!prefs.animations || !previous || previous.game!==current.game || previous.flips!==current.flips ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  const reverse = previous.last?.before === current.fen
+  const m = reverse ? previous.last : current.last
+  if (!m || (!reverse && previous.fen!==m.before)) return
+  const square = s=>$('board').querySelector('[data-square="'+s+'"]')
+  const duration=185
+  function slide(a,b,promotion=false) {
+    const from=indexSquare(reverse?b:a), to=indexSquare(reverse?a:b)
+    const dest=square(reverse?a:b)
+    const img=dest?.querySelector('img')
+    if(!img?.animate) return
+    const dx=(from%8-to%8)*12.5,dy=((from>>3)-(to>>3))*12.5
+    const path=[{transform:'translate('+dx+'cqw,'+dy+'cqw)'},{transform:'translate(0,0)'}]
+    const opts={duration,easing:'cubic-bezier(.24,.7,.25,1)'}
+    img.classList.add('moving')
+    if(promotion && !reverse) {
+      const pawn=img.cloneNode()
+      pawn.src=imageSet[m.color+'P']
+      dest.append(pawn)
+      pawn.animate(path,opts).onfinish=()=>pawn.remove()
+      img.animate([{opacity:0},{opacity:0,offset:.85},{opacity:1}],{duration})
+    } else img.animate(path,opts)
+  }
+  slide(m.from,m.to,!!m.promotion)
+  if(m.flags.includes('k')) slide('h'+m.to[1],'f'+m.to[1])
+  if(m.flags.includes('q')) slide('a'+m.to[1],'d'+m.to[1])
+  if(m.captured) {
+    const dest=square(m.flags.includes('e') ? m.to[0]+m.from[1] : m.to)
+    if(reverse) dest?.querySelector('img')?.animate?.([{opacity:0},{opacity:1}],{duration})
+    else if(dest?.insertAdjacentHTML && dest.animate) {
+      dest.insertAdjacentHTML('beforeend',pieceImg(opponent(m.color),m.captured))
+      const ghost=dest.lastElementChild
+      ghost.animate([{opacity:1},{opacity:0}],{duration:duration*.78,fill:'forwards'}).onfinish=()=>ghost.remove()
+    }
+  }
+}
+function drawBoard(animate=false) {
   const {game, current:i, flips, line, reviews, scores} = state
   const pos = line?.step ? {fen:line.moves[line.step-1].after} : game.positions[line?.base??i]
   const last = line ? line.moves[line.step-1] : game.moves[i-1]
@@ -149,7 +211,25 @@ function drawBoard() {
     const len = Math.hypot(x(b)-x(a),y(b)-y(a))
     squares += '<svg class="hint" viewBox="0 0 800 800"><g transform="translate('+x(b)+' '+y(b)+') rotate('+angle+')"><path d="M-9 0 -54 -31V-12H-'+(len-10)+'v24H-54v19Z"/></g></svg>'
   }
-  $('board').innerHTML=squares
+  const frame={game,fen:pos.fen,last,flips,coords:prefs.coords,label,hint}
+  const same=painted && painted.game===game && painted.fen===frame.fen && painted.flips===flips &&
+    painted.coords===frame.coords && painted.last===last
+  const target=$('board')
+  if(same && target.children?.length) {
+    // Engine updates should not detach a piece in the middle of its animation.
+    if(painted.label!==label || painted.hint!==hint) {
+      const fresh=document.createElement('template')
+      fresh.innerHTML=squares
+      target.querySelectorAll('.marker,.hint').forEach(el=>el.remove())
+      const marker=fresh.content.querySelector('.marker'), arrow=fresh.content.querySelector('.hint')
+      if(marker) target.querySelector('[data-square="'+last.to+'"]').append(marker)
+      if(arrow) target.append(arrow)
+    }
+  } else {
+    target.innerHTML=squares
+    if(animate) animateStep(painted,frame)
+  }
+  painted=frame
   $('board').setAttribute('aria-label',side(board.turn())+' to move. '+(last?prefix(last)+last.san:'Starting position')+'. '+(label||''))
   const evaluation = line ? scores[line.base][line.rank] : scores[i]?.[0]
   const score = (evaluation?.cp??0)*(flips?-1:1)
@@ -169,7 +249,7 @@ function graph() {
   const {game,scores,current,depth,error,done} = state
   const num = scores.filter(Boolean).length, total=game.positions.length
   const mode=state.fallback?'Compatibility':'Stockfish 19'
-  const stage=state.starting?(state.fallback?'Starting fallback…':'Starting engine…'):(state.fallback?'Compatibility ':'Analyzing ')+num+'/'+total
+  const stage=state.verifying?'Checking moves…':state.starting?(state.fallback?'Starting fallback…':'Starting engine…'):(state.fallback?'Compatibility ':'Analyzing ')+num+'/'+total
   $('engineStatus').innerHTML = '<i class="dot '+(error?'failed':done?'':'loading')+'"></i>'+(error?'Retry analysis':done?mode+' <b>·</b> '+(state.fallback?'Up to depth ':'Depth ')+depth:stage)
   $('engineStatus').dataset.act=error?'retry':'settings'
   $('engineStatus').title=state.fallback?'Stockfish 19 Lite running directly in this tab, up to 750 ms per position':'Analysis settings'
@@ -294,8 +374,8 @@ function drawList(centerSelected, incremental=false) {
   if (selected && centerSelected) list.scrollTop=selected.offsetTop-(list.clientHeight-selected.clientHeight)/2
   else list.scrollTop=centerSelected?0:scroll
 }
-function render(centerSelected=true, incremental=false) {
-  drawBoard()
+function render(centerSelected=true, incremental=false, animate=false) {
+  drawBoard(animate)
   graph()
   drawCoach()
   drawList(centerSelected,incremental)
@@ -313,14 +393,14 @@ function jump(i,main=false,quiet=false) {
     const moves=state.line?.moves??state.game.moves
     playMove(moves[index-1] || moves[0])
   }
-  render()
+  render(true,false,!quiet)
 }
 function explore(base,rank=0){
   const moves=variation(state.game.positions[base],state.scores[base][rank])
   if(!moves.length) return
   state.line={base,moves,rank,step:1}
   playMove(moves[0])
-  render()
+  render(true,false,true)
 }
 function action(act,id) {
   if(act==='sound'){
@@ -341,7 +421,7 @@ function action(act,id) {
     case 'step':return jump(+id)
     case 'flip':state.flips=!state.flips;return drawBoard()
     case 'arrows':prefs.arrows=!prefs.arrows;showSettings();return drawBoard()
-    case 'review':case 'back':state.line=null;state.tab='moves';return render()
+    case 'review':case 'back':state.line=null;state.tab='moves';return render(true,false,true)
     case 'better':return explore(state.current-1)
     case 'line':return explore(state.current)
     case 'rank':return explore(state.line.base,+id)
@@ -376,6 +456,20 @@ function init() {
   }
   $('graph').onpointerdown=e=>{$('graph').setPointerCapture(e.pointerId);pick(e)}
   $('graph').onpointermove=e=>{if($('graph').hasPointerCapture(e.pointerId))pick(e)}
+  let swipe
+  const board=$('board')
+  board.onpointerdown=e=>{
+    swipe=e.isPrimary && e.pointerType==='touch' ? {id:e.pointerId,x:e.clientX,y:e.clientY} : null
+    if(swipe) board.setPointerCapture(e.pointerId)
+  }
+  board.onpointercancel=()=>{swipe=null}
+  board.onpointerup=e=>{
+    const start=swipe
+    swipe=null
+    if(!start || start.id!==e.pointerId) return
+    const dx=e.clientX-start.x, dy=e.clientY-start.y
+    if(Math.abs(dx)>=40 && Math.abs(dx)>Math.abs(dy)*1.5) action(dx<0?'next':'prev')
+  }
   $('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()}
   $('modal').onclose=()=>{archiveController?.abort()}
   window.addEventListener('resize',()=>drawList(true))

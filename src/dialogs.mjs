@@ -135,7 +135,7 @@ function settings() {
   modal('Settings','<label for="depth">Analysis depth</label><select id="depth">'+options.map(([v,n])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
     '<p class="help">Stockfish 19 Lite runs on one CPU thread. Deeper searches take longer and can change move grades.</p>'+
     '<label for="theme">Board color</label><select id="theme">'+['walnut','sage','slate'].map(t=>'<option value="'+t+'" '+(prefs.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select>'+
-    check('coords','Board coordinates')+check('arrows','Best move arrow')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
+    check('coords','Board coordinates')+check('arrows','Best move arrow')+check('animations','Animate pieces')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
     '<div class="row buttons"><button class="outline" data-act="save">Save settings</button><button class="primary" data-act="reanalyze">Save & reanalyze</button></div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
 }
 function details(){
@@ -143,7 +143,7 @@ function details(){
   const m=game.moves[i-1],r=reviews[i]
   modal('Move grading',(r?'<h3>'+badge(r.label)+prefix(m)+m.san+' · '+r.label+'</h3><p>White evaluation '+formatScore(scores[i-1][0],2)+' → '+formatScore(scores[i][0],2)+'. Estimated points lost by '+side(m.color)+' are '+(r.loss*100).toFixed(1)+' per 100 games.'+(r.best?' This move matched the top engine line.':'')+'</p>':'')+
     '<p>Tempo converts each evaluation into an estimated result for the mover, adjusted for their rating. Unknown ratings use 1500. The accuracy percentage averages a score that falls exponentially with each move’s loss.</p>'+
-    '<p>Best matches Stockfish. Excellent loses under 2 percentage points, Good under 5, Inaccuracy under 10 and Mistake under 20. A larger loss is a Blunder.</p><p>Brilliant marks a strong material sacrifice, Great a critical move far ahead of its alternative. A Miss lets a new winning chance slip away. Book marks a known opening position.</p>'+
+    '<p>Best matches Stockfish. Excellent loses under 2 percentage points, Good under 5, Inaccuracy under 10 and Mistake under 20. A larger loss is a Blunder.</p><p>Brilliant rewards a sound piece sacrifice after checking legal recaptures. Great rewards a critical defense or breakthrough that clearly beats the next choice. Routine recaptures and book moves do not earn either badge. A Miss lets a new winning chance slip away.</p>'+
     '<p class="help">These are independent estimates. Grades can differ from Chess.com and may change at higher depth. Scores are in pawns from White’s perspective. M indicates mate.</p>','details')
 }
 function options() {
@@ -172,7 +172,7 @@ function dialogAction(act,id) {
     case 'save':case 'reanalyze':
       prefs.depth=Number($('depth').value)
       prefs.theme=$('theme').value
-      for(const k of ['coords','arrows','dark']) prefs[k]=$(k).checked
+      for(const k of ['coords','arrows','dark','animations']) prefs[k]=$(k).checked
       prefs.sound=$('soundEnabled').checked
       showSettings()
       $('modal').close()
