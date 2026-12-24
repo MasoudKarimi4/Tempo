@@ -1,25 +1,20 @@
 [![Tempo — Chess analysis in your browser. See Fischer’s brilliant 17...Be6 against Byrne.](tempo-banner.svg)](https://masoudkarimi4.github.io/Tempo/)
 
-**[Open Tempo](https://masoudkarimi4.github.io/Tempo/)** · [Import a game](#first-review) · [How grading works](#how-the-review-works) · [Run locally](#run-build-and-test-the-source)
+# Tempo
 
-Review completed chess games with Stockfish 19 Lite. Compare your moves with engine recommendations, step through alternative lines and export an annotated PGN. See the [development roadmap](ROADMAP.md) for planned features.
+**[Open Tempo](https://masoudkarimi4.github.io/Tempo/)** · [Review a game](#first-review) · [Practice puzzles](#puzzles) · [Board controls](#board-controls) · [Roadmap](ROADMAP.md)
 
-Open **Tempo.html** in a current desktop browser. The complete chess review app is in that one file. There is no installation, account or API key. Use the optional Node server below if your browser limits local storage or archive requests for downloaded files.
+Review a finished game, try the move you wish you’d played, then practice missed wins from your own games. Stockfish 19 Lite runs in your browser. No account or API key is required.
 
-Use the speaker button or **M** to toggle move sounds, including distinct effects for captures and castling. Tempo saves this preference in your browser.
+| What you want to do | Where to start |
+| --- | --- |
+| Find the turning point | Open **Analysis → Key moments** and compare the played move with **Best move**. |
+| Test a different plan | Drag a piece on the review board, then choose **Play reply** to see how Stockfish responds. |
+| Solve a tactic | Open **Puzzles** for 999 rated positions from real Lichess games. |
+| Practice your own missed wins | Finish a review, then choose **Puzzles → From my games**. |
+| Revisit a game | Open **My games** for the last 20 completed reviews in this browser. |
 
-Step through the game or an engine line to see each piece move. Disable **Animate pieces** in Settings for instant moves. Tempo also respects your device’s reduced motion preference. On a phone, swipe left across the board for the next move or right to go back. The playback controls stay at the bottom in portrait mode.
-
-The engine loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
-
-## Puzzles
-
-Open **Puzzles** for 999 rated positions from real games. The opponent’s setup move is highlighted and the board faces the side you play. Drag a piece or tap two squares. Tempo plays the defense automatically. Keep going until you finish the line.
-
-- Choose **Mixed themes** to hide the tactic, or practice forks, sacrifices, checkmates, defense and other themes. The difficulty filter uses the published puzzle rating. Changing a filter starts a new puzzle.
-- **Hint** identifies the piece. **More help** shows its move. On a legal miss, local Stockfish suggests an opponent reply. **Solution** reveals the line. Select a move to inspect its purpose. Tempo checks the published continuation and accepts alternative immediate checkmates. It can miss equivalent non-mating lines.
-- **From my games** looks for a missed win in completed reviews. When a saved Chess.com username matches a player, Tempo focuses on that player. Otherwise it looks at both colors. Stockfish rechecks promising positions at depth 12 before presenting a one-move challenge. Some games have no clear candidates.
-- **History** stores the last 20 attempts in this browser, including skips, reveals and assisted solves. Select a result to retry it. Random draws avoid these positions when possible and rotate through older attempts in small pools. Personal exercises include the position and player names. Clear site data to remove local puzzle history.
+**Offline use.** Save [Tempo.html](Tempo.html) using GitHub’s **Download raw file** button and open it in a current desktop browser. The engine, board and puzzle collection are bundled together. Chess.com archive searches need an internet connection. If your browser restricts local files, [run the local server](#run-build-and-test-the-source).
 
 ## First review
 
@@ -33,9 +28,58 @@ Use **Import game** to choose any of these inputs.
 
 Tempo analyzes standard chess. It reads the main line, including PGN starting positions, castling, promotion, en passant, and clock annotations. It ignores side variations in the source. Use it for completed games and personal study.
 
-## Explore the game
+### Read the evaluation
 
-On the puzzle and review boards, hold the right mouse button and drag to draw an orange arrow. Draw the same arrow again to erase it. Right-click to circle one square, click another with the right button to move the circle, or right-click it again to remove it. Left-click anywhere on the board to clear the markings. Flipping the board keeps them aligned with their squares.
+The chart shows the evaluation after each move, capped at ±5 pawns for display. Select a move on the chart or in the list. Scores are from White's perspective. A positive score favors White, a negative score favors Black and M denotes a forced mate. The vertical bar follows board orientation. Its number is the magnitude for the favored side.
+
+**Best move** explores an alternative to the move just played. **Best reply** and **Show line** continue from the position now on the board. Both offer up to two engine lines. Within a line the navigation controls step through the variation and the evaluation is the score at its root. When enabled, the arrow marks the next move of that variation.
+
+**Key moments** collects big errors, missed opportunities and exceptional moves. **Summary** shows the largest loss, grade counts and both accuracy estimates. The numbers change as Stockfish works. Wait for the depth indicator to replace the position count before exporting an annotated PGN from the three-dot menu. This creates a new annotated main line. Keep the original file if you want its existing commentary or variations.
+
+### Read the clock
+
+In timed games, **Moves** shows when each move happened and the player's remaining clock. Select a move to see the time spent on it. For example, **At ≈5.8s · ≈2.5s spent · 00:58.1 left** means the move ended about 5.8 seconds into play. Times of a minute or longer use minutes and seconds.
+
+Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when provided. The **≈** symbol marks an estimate from a player's clock change plus the increment. Game time adds both players' move times, so pauses, clock rounding and lag adjustments can differ from real time. A missing duration breaks the running total. Unsupported time controls still show recorded values, and games without timing keep the original layout. Annotated exports preserve recorded times only.
+
+## Puzzles
+
+**Start with a mixed set.** Leave **Mixed themes** selected to practice spotting the tactic yourself. For a focused session, pick a theme such as Fork, Sacrifice, Mate in 2, Quiet move or Defense. Filter by puzzle rating (under 1000, 1000–1399, 1400–1799 or 1800+). Changing a filter starts a new puzzle.
+
+1. Look at the highlighted opponent move. The board faces your side. Drag a piece or tap its starting square and destination.
+2. Tempo plays the defense automatically. Keep finding moves until the line ends. After a legal miss, Stockfish suggests how the opponent could respond.
+3. Use **Hint** to identify the piece or **More help** to see its move. **Solution** reveals the continuation. Select a move in the finished line to inspect it.
+4. Choose **Retry** or **Next puzzle**. **History** keeps the last 20 attempts separately from your game reviews, including assisted solves, reveals and skips. Random selection avoids recent positions when possible and brings back older ones first in small sets.
+
+The bundled puzzles follow their published solutions. Tempo also accepts other immediate checkmates. An equally strong non-mating continuation may still be marked as a miss.
+
+### From my games
+
+Tempo looks for missed wins in completed reviews. If your saved Chess.com username matches a player, it focuses on your moves. Otherwise it checks both sides. Stockfish checks promising positions again at depth 12 and turns a clear opportunity into a **one-move exercise**. Some games have no qualifying position.
+
+## Board controls
+
+### Draw on the board
+
+Use these mouse controls in reviews, practice lines and puzzles. Drawing leaves the position and puzzle attempt unchanged.
+
+| Gesture | Result |
+| --- | --- |
+| Hold the right button and drag between squares | Draw an orange arrow. Knight moves use an L-shaped arrow. |
+| Repeat the same drag | Erase that arrow and keep the others. |
+| Right-click a square | Circle it. Right-click elsewhere to move the single circle, or right-click it again to remove it. |
+| Left-click the board | Clear all drawings. The same click can select a piece. |
+| Flip the board | Keep the drawings attached to their squares. |
+
+### Engine arrows
+
+**Engine arrows are off by default.** Press **A** or use the arrow button below the board to turn them on or off. Tempo remembers your choice.
+
+The **green arrow** shows what Stockfish recommended for the turn you just reviewed. The played move stays on the board. For example, step forward to 18.Bxb6 in the sample game. The highlighted squares show the bishop move and the arrow runs from a3 to c3 for 18.Qxc3.
+
+Use **Settings → Board arrow** to switch to a **blue arrow** for the best reply or choose **Off**. If you previously enabled reply arrows, Tempo keeps that setting.
+
+### Try a different move
 
 Drag a piece or tap it and then its destination to try a move from the recorded game or an engine line. Dots mark legal moves and rings mark captures. On touchscreens, start a navigation swipe on an empty square. For keyboard input, focus the board, press Enter and type the two squares, such as **a3c3**.
 
@@ -45,21 +89,11 @@ Drag a piece or tap it and then its destination to try a move from the recorded 
 - **Undo** steps back. Select any move in the variation to revisit it. Playing a different move replaces the continuation.
 - **Back to game** or **Esc** leaves the variation. The game chart, accuracy, saved history and PGN export always use the recorded moves.
 
-In timed games, **Moves** shows when each move happened and the player's remaining clock. Select a move to see the time spent on it. For example, **At ≈5.8s · ≈2.5s spent · 00:58.1 left** means the move ended about 5.8 seconds into play. Times of a minute or longer use minutes and seconds.
+### Playback and shortcuts
 
-Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when provided. The **≈** symbol marks an estimate from a player's clock change plus the increment. Game time adds both players' move times, so pauses, clock rounding and lag adjustments can differ from real time. A missing duration breaks the running total. Unsupported time controls still show recorded values, and games without timing keep the original layout. Annotated exports preserve recorded times only.
+Use the speaker button or **M** to toggle move sounds, including distinct effects for captures and castling. Tempo saves this preference in your browser.
 
-The chart shows the evaluation after each move, capped at ±5 pawns for display. Select a move on the chart or in the list. Scores are from White's perspective. A positive score favors White, a negative score favors Black and M denotes a forced mate. The vertical bar follows board orientation. Its number is the magnitude for the favored side.
-
-**Board arrows are off by default.** Press **A** or use the arrow button below the board to turn them on or off. Tempo remembers your choice.
-
-The **green arrow** shows what Stockfish recommended for the turn you just reviewed. The played move stays on the board. For example, step forward to 18.Bxb6 in the sample game. The highlighted squares show the bishop move and the arrow runs from a3 to c3 for 18.Qxc3.
-
-Use **Settings → Board arrow** to switch to a **blue arrow** for the best reply or choose **Off**. If you previously enabled reply arrows, Tempo keeps that setting.
-
-**Best move** explores an alternative to the move just played. **Best reply** and **Show line** continue from the position now on the board. Both offer up to two engine lines. Within a line the navigation controls step through the variation and the evaluation is the score at its root. When enabled, the arrow marks the next move of that variation.
-
-**Key moments** collects big errors, missed opportunities and exceptional moves. **Summary** shows the largest loss, grade counts and both accuracy estimates. The numbers change as Stockfish works. Wait for the depth indicator to replace the position count before exporting an annotated PGN from the three-dot menu. This creates a new annotated main line. Keep the original file if you want its existing commentary or variations.
+Step through the game or an engine line to see each piece move. Disable **Animate pieces** in Settings for instant moves. Tempo also respects your device’s reduced motion preference. On a phone, swipe left across the board for the next move or right to go back. The playback controls stay at the bottom in portrait mode.
 
 | Key | Action |
 | --- | --- |
@@ -67,7 +101,7 @@ Use **Settings → Board arrow** to switch to a **blue arrow** for the best repl
 | Home or End | First or last position |
 | Space | Play or pause with focus outside buttons |
 | F | Flip board |
-| A | Hide or restore the board arrow |
+| A | Hide or restore the engine arrow |
 | M | Toggle move sounds |
 | Escape | Leave the variation or close a dialog |
 
@@ -83,7 +117,19 @@ Tempo's grades are independent estimates. It uses the bands in [Chess.com's clas
 
 The explanations use legal moves, attacks, pins, possible recaptures and the engine variations. They describe concrete features and can miss long-term positional ideas. A sacrifice label is a heuristic. Compare the lines and repeat at higher depth to check a critical position.
 
+### Compatibility mode
+
+The engine loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
+
+## Privacy and storage
+
 No pasted game or uploaded file is sent to an analysis service. The public archive feature makes requests to [Chess.com's PubAPI](https://support.chess.com/en/articles/9650547-what-is-the-pubapi-and-how-do-i-use-it) with the requested username and archive month. The browser retains preferences and up to 20 finished reviews locally, subject to storage limits. Clear a review under **My games** or clear site data to remove all stored preferences and games.
+
+Personal puzzle history can include positions and player names. Clearing site data also clears your puzzle history. The hosted app, local server and downloaded file use separate browser storage. Open the same copy in the same browser to find your history.
+
+## Development
+
+The [roadmap](ROADMAP.md) separates the v1.7 feature set from proposed releases. Next up is **Retry from Key moments**, so you can replay a mistake before seeing the engine’s answer.
 
 ## Run, build and test the source
 
@@ -99,9 +145,7 @@ Source modules under src hold the rules adapter, engine transport, grading and e
 ## Third-party credits and corresponding source
 
 - [Lichess open puzzle database](https://database.lichess.org/#puzzles), CC0, via [aKevinM’s 999-row sample](https://github.com/aKevinM/Lichess-Puzzles-Analysis/blob/main/lichess_db_puzzle_sample.csv) (Git blob `a02d7a2602f9f492c7134593350e038e2c64b11c`). The compact pack retains puzzle IDs, starting positions, moves, ratings, themes and game links. Mate-in-one tags were filled from the final board where missing.
-
 - The four board sounds are existing, unmodified WAV effects from [chessvault-app/chess-sounds-gen](https://github.com/chessvault-app/chess-sounds-gen/tree/main/out/wav), GPL-3.0-or-later. The original move-self, move-opponent, capture and castle samples are base64 encoded in vendor/board-sounds.json. See vendor/Stockfish-LICENSE.txt for the GPL v3 text.
-
 - [Stockfish.js v19.0.1](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1), by Nathan Rugg, the Stockfish developers and contributors. The unmodified stockfish-19-lite-single.js and .wasm release files include the small network by Chris Bao. [Exact corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.1). [Source archive](https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.1.zip). GPLv3 text in vendor/Stockfish-LICENSE.txt.
 - [chess.js 1.4.0](https://github.com/jhlywa/chess.js/tree/v1.4.0), Jeff Hlywa, BSD-2-Clause. See vendor/Chess-LICENSE.txt.
 - [Cburnett chess pieces via Lichess](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett), by Colin M.L. Burnett. SVG originals in vendor/pieces.json with colors adjusted at display time. Used under the GPL option.
