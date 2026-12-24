@@ -1,17 +1,18 @@
 # Tempo roadmap
 
-The next milestone is a review where you can try your own move, see the response and return to the game in one tap. Each release builds on that interaction.
+The next milestone is a retry mode that hides the solution while you replay a critical position.
 
-## v1.5 baseline
+## v1.6 baseline
 
 - [x] Import PGN, pasted moves and completed games from public Chess.com archives. Remember the last username.
 - [x] Review locally with Stockfish, move grades, on-board badges, explanations and engine lines.
 - [x] Animate pieces, show move times when available and toggle the best move or best reply arrow.
 - [x] Save the last 20 reviews in this browser and export annotated PGNs.
+- [x] Try legal moves by dragging or tapping, get a Stockfish grade and reply, and return to the recorded game.
 
 ## v2.0 · Interactive review
 
-1. **Explore a position.** Support drag and drop plus tap-to-move, legal destinations, promotions and undo. Keep variations separate from the original game. Returning to the game restores the same turn, orientation, clocks and evaluation.
+1. **Explore a position (complete).** Play a temporary variation from any game position or engine line. Returning to the game restores the same turn, orientation, clocks and evaluation.
 2. **Retry mistakes.** Start one turn before a missed opportunity. Hide the answer, arrows, evaluation and future moves until the player tries a move or asks for a hint. Accept comparable engine choices. After the attempt, compare the two lines and restore the player's arrow preference.
 3. **Explain the threat.** Add an optional threat arrow with the concrete continuation that justifies it. Show what the played move allowed and how the suggested move prevents it. Limit overlays to keep the board readable on phones.
 4. **Improve grading and analysis.** Extend the existing deeper checks on key positions to unstable scores and close alternatives. Recheck sacrifices before assigning Brilliant and test Great moves against positions with several equally good choices. Cache by engine version, position and search settings.

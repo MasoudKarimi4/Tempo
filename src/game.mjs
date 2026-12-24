@@ -84,10 +84,7 @@ export function readGame(input, openings = {}) {
   const clocks = {w:'',b:''}
   const timing = moveTimer(headers.TimeControl, start === DEFAULT_POSITION)
   const addPosition = last => {
-    const end = board.isCheckmate() ? 'Checkmate' : board.isStalemate() ? 'Stalemate'
-      : board.isInsufficientMaterial() ? 'Insufficient material'
-      : last && board.isThreefoldRepetition() ? 'Threefold repetition'
-      : last && board.isDrawByFiftyMoves() ? 'Fifty-move rule' : ''
+    const end = positionEnd(board,last)
     positions.push({fen:board.fen(), turn:board.turn(), number:board.moveNumber(), end, clocks:{...clocks}})
   }
   addPosition(false)
@@ -108,6 +105,13 @@ export function readGame(input, openings = {}) {
   const result = final.end === 'Checkmate' ? (final.turn === 'w' ? '0-1' : '1-0') : declaredResult || (final.end ? '1/2-1/2' : '*')
   const declared = tag(headers.Opening) || tag(headers.ECOUrl)?.split('/').pop()?.replace(/-\d+-.*/, '').replace(/-/g,' ')
   return { pgn, headers, players, positions, moves, result, opening: tag(headers.Opening) || opening || declared || (start === DEFAULT_POSITION ? 'Standard game' : 'Custom position') }
+}
+
+export function positionEnd(board, checkDraw=true) {
+  return board.isCheckmate() ? 'Checkmate' : board.isStalemate() ? 'Stalemate'
+    : board.isInsufficientMaterial() ? 'Insufficient material'
+    : checkDraw && board.isThreefoldRepetition() ? 'Threefold repetition'
+    : checkDraw && board.isDrawByFiftyMoves() ? 'Fifty-move rule' : ''
 }
 
 export function variation(pos, line, limit=12) {

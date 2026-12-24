@@ -1,5 +1,5 @@
 import { Chess } from '../vendor/chess.mjs'
-import { names, value, opponent, side, prefix, readGame, tag, variation, formatScore, clockText } from './game.mjs'
+import { names, value, opponent, side, prefix, readGame, tag, variation, formatScore, clockText, positionEnd } from './game.mjs'
 import { browserWorker, createEngine, inPageEngine } from './engine.mjs'
 import { classify, grade, stats, explain, lineReason, grades, isCritical } from './review.mjs'
 import { icon } from './icons.mjs'
@@ -36,6 +36,7 @@ function loadGame(pgn, options={}) {
   const game = readGame(pgn,DATA.book)
   game.id=String(performance.now())
   stop()
+  leaveLine()
   state.engine?.close()
   const isDemo = game.pgn === DATA.sample
   const result = options.cached || (isDemo && !options.reanalyze ? DATA.analysis : null)
@@ -201,7 +202,10 @@ function drawBoard(animate=false) {
   const played = game.moves.slice(0,line?.base??i).concat(line ? line.moves.slice(0,line.step):[])
   drawPlayer(flips?'w':'b','top',played,pos)
   drawPlayer(flips?'b':'w','bottom',played,pos)
-  const label = !line && reviews[i]?.label
+  const practice = line?.manual
+  const ply = practice ? line.base+line.step : i
+  const label = practice ? (line.step ? line.reviews[ply]?.label : null) : !line && reviews[i]?.label
+  const end = practice ? line.game.positions[ply].end : line?.step ? positionEnd(board) : pos.end
   const isCheck = board.inCheck()
   let squares = ''
   for(let k=0;k<64;k++){
@@ -209,12 +213,14 @@ function drawBoard(animate=false) {
     const changed = last && (sq===last.to || sq===last.from)
     const checked = isCheck && p?.type==='k' && p.color===board.turn()
     const dark = (Math.floor(k/8)+k%8)%2
-    squares += '<div data-square="'+sq+'" class="sq '+(dark?'brown':'cream')+(changed?' moved':'')+(checked?' checked':'')+'">'+
+    squares += '<div data-square="'+sq+'" class="sq '+(dark?'brown':'cream')+(changed?' moved':'')+(checked?' checked':'')+(!end && p?.color===board.turn()?' playable':'')+'">'+
       (prefs.coords && k%8===0?'<small>'+rank+'</small>':'')+(prefs.coords && k>=56?'<small class="file">'+file+'</small>':'')+
       (p?pieceImg(p.color,p.type):'')+
       (label && last?.to===sq ? badge(label,'marker'+(k<8?' low':'')+(k%8===7?' inset':'')):'')+'</div>'
   }
-  const {kind,move:candidate} = boardArrow(state)
+  const {kind,move:candidate} = practice
+    ? line.step ? boardArrow({game:line.game,scores:line.scores,current:ply}) : {kind:'line',move:line.moves[0]?.lan}
+    : boardArrow(state)
   const hint = prefs.showArrows && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(candidate) ? candidate : null
   if (hint) {
     const a = indexSquare(hint.slice(0,2)), b = indexSquare(hint.slice(2,4))
@@ -225,9 +231,9 @@ function drawBoard(animate=false) {
     const shaft = len-35
     squares += '<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800"><g transform="translate('+x(b)+' '+y(b)+') rotate('+angle+')"><path d="M0 0 -36 -26V-11H-'+shaft+'v22H-36V26Z"/></g></svg>'
   }
-  const frame={game,fen:pos.fen,last,flips,coords:prefs.coords,label,hint,kind}
+  const frame={game,fen:pos.fen,last,flips,coords:prefs.coords,label,hint,kind,end}
   const same=painted && painted.game===game && painted.fen===frame.fen && painted.flips===flips &&
-    painted.coords===frame.coords && painted.last===last
+    painted.coords===frame.coords && painted.last===last && painted.end===end
   const target=$('board')
   if(same && target.children?.length) {
     // Engine updates should not detach a piece in the middle of its animation.
@@ -240,20 +246,25 @@ function drawBoard(animate=false) {
       if(arrow) target.append(arrow)
     }
   } else {
+    clearSelection()
     target.innerHTML=squares
     if(animate) animateStep(painted,frame)
   }
   painted=frame
   $('coach').dataset.arrow=hint ? kind : ''
   const arrowLabel = kind==='line'?'Next move in line':kind==='reply'?'Best reply':'Best move'
-  $('board').setAttribute('aria-label',side(board.turn())+' to move. '+(last?prefix(last)+last.san:'Starting position')+'. '+(label||'')+
+  const help=$('boardHelp')
+  help.classList.toggle('practice',!!practice)
+  help.innerHTML=practice ? icon('line',16)+'Your variation · '+(end || side(board.turn())+' to move') :
+    end ? html(end) : icon('line',15)+'Drag or tap a piece to try a variation'
+  $('board').setAttribute('aria-label',(practice?'Your variation. ':'')+side(board.turn())+' to move. '+(last?prefix(last)+last.san:'Starting position')+'. '+(label||'')+
     (hint?' '+arrowLabel+' from '+hint.slice(0,2)+' to '+hint.slice(2)+'.':''))
-  const evaluation = line ? scores[line.base][line.rank] : scores[i]?.[0]
+  const evaluation = practice ? line.scores[ply]?.[0] : line ? scores[line.base][line.rank] : scores[i]?.[0]
   const score = (evaluation?.cp??0)*(flips?-1:1)
   const height = evaluation?.mate!==null && evaluation ? score>0?100:0 : 50+43*Math.tanh(score/520)
   $('meter').innerHTML = '<div class="advantage" style="height:'+height+'%"></div><span class="'+(score>=0?'below':'above')+'">'+formatScore(evaluation).replace('−','').replace('+','')+'</span>'
   $('meter').className = flips?'inverted':''
-  $('meter').title = 'White evaluation '+formatScore(evaluation,2)+(line?' at start of line':'')
+  $('meter').title = 'White evaluation '+formatScore(evaluation,2)+(practice?' in your variation':line?' at start of line':'')
   const count=line?line.moves.length:game.moves.length
   for (const act of ['first','prev','next','last']) document.querySelector('[data-act="'+act+'"]').disabled =
     ['first','prev'].includes(act)?(line?.step??i)===0:(line?.step??i)===count
@@ -320,6 +331,7 @@ function moveTiming(time, compact=false) {
 }
 function drawCoach() {
   const {game,current:i,scores,reviews,line,error} = state
+  if(line?.manual) return practiceCoach(line)
   const m=game.moves[i-1], pos=game.positions[i], review=reviews[i], score=scores[i]?.[0]
   if(line) {
     const lpos=game.positions[line.base], s=scores[line.base][line.rank]
@@ -402,7 +414,8 @@ function render(centerSelected=true, incremental=false, animate=false) {
 function stop() {clearInterval(state.timer);state.timer=null}
 function jump(i,main=false,quiet=false) {
   const oldLine=state.line, oldIndex=oldLine?.step??state.current
-  if(main) state.line=null
+  clearSelection()
+  if(main) leaveLine()
   const count=state.line?.moves.length??state.game.moves.length
   const index=Math.min(count,Math.max(0,i))
   if(index===count) stop()
@@ -413,6 +426,7 @@ function jump(i,main=false,quiet=false) {
     playMove(moves[index-1] || moves[0])
   }
   render(true,false,!quiet)
+  if(state.line?.manual) scorePractice(state.line)
 }
 function explore(base,rank=0){
   const moves=variation(state.game.positions[base],state.scores[base][rank])
@@ -422,6 +436,7 @@ function explore(base,rank=0){
   render(true,false,true)
 }
 function action(act,id) {
+  clearSelection()
   if(act==='arrows'){
     prefs.showArrows=!prefs.showArrows
     showSettings()
@@ -444,7 +459,15 @@ function action(act,id) {
     case 'jump':if(state.tab==='summary')state.tab='moves';return jump(+id,true)
     case 'step':return jump(+id)
     case 'flip':state.flips=!state.flips;return drawBoard()
-    case 'review':case 'back':state.line=null;state.tab='moves';return render(true,false,true)
+    case 'review':case 'back':{
+      const keepTab=act==='back' && state.line?.manual
+      leaveLine()
+      if(!keepTab) state.tab='moves'
+      return render(true,false,true)
+    }
+    case 'promote':return finishPromotion(id)
+    case 'practiceReply':case 'practiceBetter':return followEngine(act==='practiceBetter')
+    case 'practiceRetry':state.line.error='';return scorePractice(state.line)
     case 'better':return explore(state.current-1)
     case 'line':return explore(state.current)
     case 'rank':return explore(state.line.base,+id)
@@ -469,6 +492,8 @@ function init() {
   })
   document.addEventListener('keydown',e=>{
     if($('modal').open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,textarea,select')) return
+    if(e.key==='Escape' && (selection || keyFile!=null)){clearSelection();return}
+    if(e.target===$('board') && boardKey(e)) return
     const act={ArrowRight:'next',ArrowLeft:'prev',Home:'first',End:'last',f:'flip',a:'arrows',m:'sound',Escape:'back',' ':'play'}[e.key]
     if(act && !(e.key===' ' && e.target.matches('button'))){ e.preventDefault();action(act) }
   })
@@ -479,22 +504,9 @@ function init() {
   }
   $('graph').onpointerdown=e=>{$('graph').setPointerCapture(e.pointerId);pick(e)}
   $('graph').onpointermove=e=>{if($('graph').hasPointerCapture(e.pointerId))pick(e)}
-  let swipe
-  const board=$('board')
-  board.onpointerdown=e=>{
-    swipe=e.isPrimary && e.pointerType==='touch' ? {id:e.pointerId,x:e.clientX,y:e.clientY} : null
-    if(swipe) board.setPointerCapture(e.pointerId)
-  }
-  board.onpointercancel=()=>{swipe=null}
-  board.onpointerup=e=>{
-    const start=swipe
-    swipe=null
-    if(!start || start.id!==e.pointerId) return
-    const dx=e.clientX-start.x, dy=e.clientY-start.y
-    if(Math.abs(dx)>=40 && Math.abs(dx)>Math.abs(dy)*1.5) action(dx<0?'next':'prev')
-  }
+  bindBoard()
   $('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()}
-  $('modal').onclose=()=>{archiveController?.abort()}
+  $('modal').onclose=()=>{archiveController?.abort();promotion=null}
   window.addEventListener('resize',()=>drawList(true))
   loadGame(DATA.sample)
 }

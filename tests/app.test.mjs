@@ -36,7 +36,7 @@ function start(settings) {
   const elements=new Map(), storage=new Map()
   if(settings)storage.set('tempo:settings',JSON.stringify(settings))
   const get=id=>{if(!elements.has(id)) elements.set(id,stub());return elements.get(id)}
-  const document={getElementById:get, querySelector:get, querySelectorAll:()=>[],addEventListener(){},documentElement:stub()}
+  const document={getElementById:get, querySelector:get, querySelectorAll:()=>[],addEventListener(k,cb){this['on'+k]=cb},documentElement:stub()}
   const env={...globals,document,window:{addEventListener(){}},Worker,
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}}
   vm.runInNewContext('"use strict";\n'+script+'\n;globalThis.testAPI={state,action,loadGame,findGames,importText,fileRead,render}',env)
@@ -48,6 +48,144 @@ async function finish(state) {
   assert.equal(state.error,'')
   assert.equal(state.done,true)
 }
+function practiceBoard(app){
+  const {state,get}=app, board=get('board')
+  board.getBoundingClientRect=()=>({left:10,top:20,width:400,height:400})
+  board.setPointerCapture=()=>{}
+  const pointer=(sq,pointerType='mouse')=>{
+    const x=sq.charCodeAt(0)-97,y=8-Number(sq[1])
+    return {pointerType,isPrimary:true,pointerId:1,button:0,
+      clientX:35+50*(state.flips?7-x:x),clientY:45+50*(state.flips?7-y:y)}
+  }
+  const drag=(a,b=a,type)=>{
+    board.onpointerdown(pointer(a,type))
+    board.onpointermove(pointer(b,type))
+    board.onpointerup(pointer(b,type))
+  }
+  return {drag,tap:sq=>drag(sq,sq,'touch'),pointer,board}
+}
+async function analyzedLine(state) {
+  const line=state.line,end=Date.now()+15000
+  while(line.busy && Date.now()<end)await delay(10)
+  assert.equal(line.error,'')
+  assert.equal(line.busy,false)
+  assert.ok(line.scores[line.base+line.step]?.[0])
+  return line
+}
+test('a legal drag starts an independent graded variation with a playable Stockfish reply',async()=>{
+  const app=start({depth:8}), {state,action,get,loadGame}=app
+  const {drag,board}=practiceBoard(app)
+  loadGame('1.f3 e5 2.e4',{ply:2,cached:{scores:[]}})
+  const original=JSON.stringify([state.game,state.scores,state.reviews])
+  drag('g7','g5')
+  drag('g2','g5')
+  assert.equal(state.line,null)
+  assert.match(get('toast').textContent,/Illegal/)
+  drag('g2','g4')
+  const line=await analyzedLine(state)
+  assert.equal(line.moves[0].san,'g4')
+  assert.equal(line.reviews[3].label,'Blunder')
+  assert.match(get('coach').innerHTML,/Your variation.*Blunder.*Qh4#/)
+  assert.match(board.innerHTML,/marker.*Blunder|Blunder.*marker/)
+  action('arrows')
+  action('practiceReply')
+  await analyzedLine(state)
+  assert.equal(line.moves[1].san,'Qh4#')
+  assert.equal(line.game.positions.at(-1).end,'Checkmate')
+  assert.match(get('coach').innerHTML,/delivers checkmate/)
+  drag('a2','a4')
+  assert.equal(line.step,2)
+  action('prev')
+  action('practiceBetter')
+  await analyzedLine(state)
+  assert.equal(line.moves.length,1)
+  assert.equal(line.moves[0].lan,line.scores[2][0].pv[0])
+  assert.ok(line.reviews[3].best)
+  action('back')
+  assert.equal(state.line,null)
+  assert.equal(state.current,2)
+  assert.equal(JSON.stringify([state.game,state.scores,state.reviews]),original)
+  assert.doesNotMatch(get('coach').innerHTML,/Your variation/)
+})
+test('flipped touch taps, pinned pieces, castling, en passant and promotion respect chess rules',()=>{
+  const app=start(), {loadGame,state,action,get}=app, {tap,drag}=practiceBoard(app)
+  const position=(pgn,ply)=>loadGame(pgn,{ply,flips:true,cached:{scores:[]}})
+  position('[SetUp "1"]\n[FEN "4r2k/8/8/8/8/8/4R3/4K3 w - - 0 1"]\n\n1. Re3 *',0)
+  drag('e2','d2')
+  assert.equal(state.line,null)
+  position('1.e4 e5 2.Nf3 Nc6 3.Bc4 Nf6 4.d3',6)
+  tap('e1');tap('g1')
+  assert.equal(state.line.moves[0].san,'O-O')
+  assert.equal(state.line.board.get('f1').type,'r')
+  position('1.e4 a6 2.e5 d5 3.d4',4)
+  drag('e5','d6','touch')
+  assert.equal(state.line.moves[0].san,'exd6')
+  assert.equal(state.line.board.get('d5'),undefined)
+  position('[SetUp "1"]\n[FEN "7k/8/8/8/8/8/1p6/7K b - - 0 37"]\n\n37... b1=Q+ *',0)
+  drag('b2','b1')
+  assert.equal(state.line,null)
+  assert.match(get('modalBody').innerHTML,/Promote pawn.*knight/)
+  action('promote','n')
+  assert.equal(state.line.moves[0].san,'b1=N')
+  assert.equal(state.line.game.positions.at(-1).end,'Insufficient material')
+  action('back')
+})
+test('variations branch from engine lines and stale results cannot overwrite a replacement',async()=>{
+  const app=start({depth:8}),{state,action,get}=app,{drag}=practiceBoard(app)
+  action('line')
+  drag('e6','c4')
+  assert.equal(state.line.moves[0].san,'Qxc3')
+  assert.equal(state.line.moves[1].lan,'e6c4')
+  action('jump',0)
+  assert.equal(state.line,null)
+  drag('e2','e4')
+  drag('e7','e5')
+  action('prev')
+  drag('c7','c5')
+  const line=await analyzedLine(state)
+  assert.equal(line.moves[1].san,'c5')
+  assert.equal(line.board.fen(),line.game.positions[2].fen)
+  assert.ok(line.reviews[2])
+  action('first')
+  drag('d2','d4')
+  action('jump',12)
+  await delay(20)
+  assert.equal(state.line,null)
+  assert.equal(state.current,12)
+  assert.doesNotMatch(get('coach').innerHTML,/Your variation/)
+})
+test('keyboard input, selection cancellation, and return restore the recorded position',()=>{
+  const app=start(),{state,env,action,get}=app, board=get('board')
+  board.matches=()=>false
+  const key=key=>env.document.onkeydown({key,target:board,preventDefault(){}})
+  for(const k of ['Enter','a','3','Escape','Enter','a','3','c','3'])key(k)
+  assert.equal(state.line.moves[0].san,'Qxc3')
+  action('flip')
+  assert.equal(state.flips,true)
+  key('Escape')
+  assert.equal(state.line,null)
+  assert.equal(state.flips,false)
+  assert.equal(state.current,34)
+})
+test('repetition across the original game and a variation ends in a draw',()=>{
+  const app=start(),{loadGame,state,action}=app,{drag}=practiceBoard(app)
+  loadGame('1.Nf3 Nf6 2.Ng1 Ng8 3.Nf3 Nf6 4.Ng1 d5',{ply:7,cached:{scores:[]}})
+  drag('f6','g8')
+  assert.equal(state.line.game.positions.at(-1).end,'Threefold repetition')
+  action('back')
+})
+test('a practice move during game analysis keeps the original history intact',async()=>{
+  const app=start({depth:8}),{state,loadGame,action,env}=app,{drag}=practiceBoard(app)
+  loadGame('1.e4 e5 2.Nf3',{ply:1})
+  drag('c7','c5')
+  await Promise.all([finish(state),analyzedLine(state)])
+  assert.equal(state.game.moves[1].san,'e5')
+  assert.equal(state.line.moves[0].san,'c5')
+  const saved=JSON.parse(env.localStorage.getItem('tempo:history'))[0]
+  assert.equal(saved.pgn,state.game.pgn)
+  assert.deepEqual(saved.cached.scores,JSON.parse(JSON.stringify(state.scores)))
+  action('back')
+})
 test('bundled app starts and navigates every position, tab and branch',()=>{
   const {state,action,get}=start()
   assert.equal(get('board').innerHTML.match(/data-square/g).length,64)

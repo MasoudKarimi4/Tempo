@@ -26,6 +26,14 @@ Tempo analyzes standard chess. It reads the main line, including PGN starting po
 
 ## Explore the game
 
+Drag a piece or tap it and then its destination to try a move from the recorded game or an engine line. Dots mark legal moves and rings mark captures. On touchscreens, start a navigation swipe on an empty square. For keyboard input, focus the board, press Enter and type the two squares, such as **a3c3**.
+
+**Your variation** is a temporary practice line. Stockfish grades the move, compares the evaluation before and after it from White’s perspective, and suggests a reply. Interactive searches use depth 8 in Quick and up to 11 otherwise to keep feedback fast. Deeper game reviews can give different evaluations.
+
+- **Play reply** adds the engine’s response. **Try instead** replaces your last move with its suggestion.
+- **Undo** steps back. Select any move in the variation to revisit it. Playing a different move replaces the continuation.
+- **Back to game** or **Esc** leaves the variation. The game chart, accuracy, saved history and PGN export always use the recorded moves.
+
 In timed games, **Moves** shows when each move happened and the player's remaining clock. Select a move to see the time spent on it. For example, **At ≈5.8s · ≈2.5s spent · 00:58.1 left** means the move ended about 5.8 seconds into play. Times of a minute or longer use minutes and seconds.
 
 Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when provided. The **≈** symbol marks an estimate from a player's clock change plus the increment. Game time adds both players' move times, so pauses, clock rounding and lag adjustments can differ from real time. A missing duration breaks the running total. Unsupported time controls still show recorded values, and games without timing keep the original layout. Annotated exports preserve recorded times only.

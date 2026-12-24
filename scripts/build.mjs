@@ -20,7 +20,7 @@ const data = {
 }
 // Bundle our flat module graph to allow file:// launches without a server.
 const rules = read('vendor/chess.mjs').replace(/^export \{.*$|^\/\/# sourceMappingURL=.*$/gm,'')
-const sources = ['engine','game','review','icons','sound','ui','dialogs'].map(name=>read('src/'+name+'.mjs')
+const sources = ['engine','game','review','icons','sound','practice','ui','dialogs'].map(name=>read('src/'+name+'.mjs')
   .replace(/^import .+$/gm,'').replace(/^export /gm,'')).join('\n')
 const js = [
   'const { Chess, DEFAULT_POSITION } = (()=>{\n'+rules+'\nreturn { Chess, DEFAULT_POSITION }})()',
