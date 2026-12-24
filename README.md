@@ -32,9 +32,11 @@ Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when
 
 The chart shows the evaluation after each move, capped at ±5 pawns for display. Select a move on the chart or in the list. Scores are from White's perspective. A positive score favors White, a negative score favors Black and M denotes a forced mate. The vertical bar follows board orientation. Its number is the magnitude for the favored side.
 
+**Board arrows are off by default.** Press **A** or use the arrow button below the board to turn them on or off. Tempo remembers your choice.
+
 The **green arrow** shows what Stockfish recommended for the turn you just reviewed. The played move stays on the board. For example, step forward to 18.Bxb6 in the sample game. The highlighted squares show the bishop move and the arrow runs from a3 to c3 for 18.Qxc3.
 
-Use **Settings → Board arrow** to switch to a **blue arrow** for the best reply or choose **Off**. The arrow button under the board and **A** toggle visibility and remember your last choice. If you previously enabled reply arrows, Tempo keeps that setting.
+Use **Settings → Board arrow** to switch to a **blue arrow** for the best reply or choose **Off**. If you previously enabled reply arrows, Tempo keeps that setting.
 
 **Best move** explores an alternative to the move just played. **Best reply** and **Show line** continue from the position now on the board. Both offer up to two engine lines. Within a line the navigation controls step through the variation and the evaluation is the score at its root. When enabled, the arrow marks the next move of that variation.
 

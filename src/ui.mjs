@@ -16,8 +16,8 @@ function notice(message) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(()=>$('toast').classList.remove('show'),3300)
 }
-const {arrows:legacyReplies,...storedPrefs}=keep('settings',{})
-const prefs = {depth:11,theme:'walnut',dark:false,showArrows:true,arrowMode:legacyReplies?'reply':'move',coords:true,sound:true,animations:true,...storedPrefs}
+const {arrows:legacyReplies=false,...storedPrefs}=keep('settings',{})
+const prefs = {depth:11,theme:'walnut',dark:false,showArrows:legacyReplies,arrowMode:legacyReplies?'reply':'move',coords:true,sound:true,animations:true,...storedPrefs}
 const state = {tab:'moves', flips:false, current:0, line:null, timer:null, engine:null}
 const imageSet = Object.fromEntries(Object.entries(DATA.pieces).map(([k,svg])=>[k,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replaceAll('#000','#222222').replaceAll('#fff','#fffdfa'))]))
 const pieceImg = (c,t) => '<img draggable="false" alt="" src="'+imageSet[c+t.toUpperCase()]+'">'
