@@ -1,0 +1,87 @@
+/* Puzzle practice shares the board, never the review controls or score. */
+#app.training .right,#app.training #meter,#app.training .controls,#app.training #boardHelp{display:none}
+.training .boardGroup{grid-template-columns:minmax(0,1fr)}
+.training #board{grid-column:1}
+.training .player{margin-left:0}
+.training #topPlayer button,.pzLast{margin-left:auto}
+.pzLast,.pzRating,.pzCount,.pzCaption,.pzSource,.pzPersonal small{color:var(--dim);font-size:13px;font-weight:650}
+.pzLast,.pzRating{background:var(--wash);padding:5px 10px;border-radius:8px}
+.pzRating,.pzCount{display:inline-flex;align-items:center;gap:6px}
+.pzRating .icon,.pzCount .icon{color:var(--accentInk)}
+#trainer:not([hidden]){display:flex;flex-direction:column;gap:var(--gap);min-width:0}
+.puzzleCard{padding:var(--pad);min-width:0}
+.puzzleCard h2{font-size:18px}
+.pzState{display:flex;align-items:center;gap:14px;padding:18px 16px;background:var(--wash);border-radius:13px;margin:19px 0 16px}
+.pzState h2{font-size:20px}
+.pzState p{margin:4px 0 0;color:var(--body);font-weight:550;overflow-wrap:anywhere}
+.pzSymbol{display:grid;place-items:center;width:48px;aspect-ratio:1;border-radius:50%;background:#e6e5de;flex:none;color:#fff}
+.pzSymbol img{width:78%}
+.pzState.win .pzSymbol{background:#25815e}
+.pzState.miss .pzSymbol{background:#c45138}
+.pzState.win{background:color-mix(in srgb,#269663 13%,var(--card))}
+.pzState.miss{background:var(--tint)}
+.pzTags,.pzActions,.pzSource,.pzDots{display:flex;gap:8px}
+.pzTags,.pzLine{flex-wrap:wrap;margin-bottom:14px}
+.pzTags span{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--wash);font-weight:650}
+.pzLine button{min-height:34px}
+.pzLine button:disabled{opacity:1;color:var(--body);background:var(--wash)}
+.pzActions .outline,.pzActions .primary{flex:auto;min-height:44px;padding:0 10px}
+.pzActions .textLink{padding:0 6px}
+.pzSource{margin-top:14px;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:12px;overflow-wrap:anywhere}
+.pzSource a{font-weight:700;text-decoration:none}
+.pzFilters{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:12px}
+.pzFilters label{min-width:0;color:var(--dim);font-size:12px;margin:14px 0 16px}
+.pzFilters select{margin-top:5px;color:var(--text);font-size:14px;cursor:pointer;padding:10px 7px}
+.pzPersonal{width:100%;justify-content:start;padding:12px 0 0;border-top:1px solid var(--border);border-radius:0;gap:12px;text-align:left}
+.pzPersonal:hover{color:var(--accentInk);background:none}
+.pzPersonal .icon:first-child{color:var(--accentInk)}
+.pzPersonal .icon:last-child{margin-left:auto}
+.pzPersonal small{display:block;margin-top:2px;font-size:12px}
+.pzDots{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin:15px 0}
+.pzDots>*{height:31px;background:var(--wash);border-radius:7px}
+.pzDots button{color:white}
+.pzDots button:hover{filter:brightness(1.12)}
+.pzDots button.solved{background:#25815e}
+.pzDots button.assisted{background:#ae6a0c}
+.pzDots button.revealed{background:#b94a3d}
+.pzDots button.skipped{background:#687082}
+.pzCaption,.pzOutcome{font-size:12px}
+.pzOutcome.solved{color:#259b70}
+@media(max-width:1090px){
+  .top .shell{gap:22px}nav{gap:17px}.actions{gap:10px}#sound{margin-right:0}
+  .pzState{padding:12px;gap:10px}.pzActions button{font-size:13px}
+}
+@media(max-width:900px){
+  .top .shell{gap:8px}nav{gap:10px}.actions{gap:1px}
+  .brand{font-size:21px}.brand svg{width:27px}
+  .top .primary{padding-inline:10px}
+  .top .primary span{display:none}
+  #trainer:not([hidden]){grid-row:2}
+  .training #bottomPlayer{height:36px}
+  .pzState{margin:12px 0}.pzFilters select{font-size:16px}
+  .pzDots>*{height:34px}
+}
+@media(max-width:780px){
+  nav{margin-left:auto;gap:2px}
+  nav button{font-size:0;gap:0;width:36px}
+  nav button.current{display:inline-flex}
+  .top .shell{gap:4px}
+  .actions{margin-left:0}
+}
+@media(max-width:480px){
+  .top .primary{font-size:0;gap:0;width:40px;padding:0}
+  .brand{font-size:19px;gap:4px}
+  .pzState h2{font-size:17px}
+  .pzState p,.pzActions button{font-size:13px}
+  .pzActions{gap:6px}.pzFilters{gap:6px}
+  .pzDots{gap:4px}.pzRating{font-size:12px}
+}
+@media(max-width:365px){
+  .brand{font-size:0;gap:0}
+  .pzActions .outline{padding:0 5px}
+}
+@media(min-width:660px) and (max-height:510px) and (orientation:landscape){
+  #app.training #trainer{grid-row:1;grid-column:2}
+  .training #bottomPlayer{height:28px}
+  .puzzleCard{padding:11px}
+}

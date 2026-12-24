@@ -35,6 +35,7 @@ function playPractice(from,to,piece,dragged=false,replace=false) {
   const check=new Chess(fen)
   const candidates=check.moves({square:from,verbose:true}).filter(m=>m.to===to)
   clearSelection()
+  if(training.active && painted.end) return
   if(!replace && painted.end) return notice(painted.end+'. Go back to try another move.')
   if(!candidates.length) return notice('Illegal move. '+side(check.turn())+' to move.')
   stop()
@@ -45,6 +46,7 @@ function playPractice(from,to,piece,dragged=false,replace=false) {
   }
   const candidate=candidates.find(m=>m.promotion===piece)
   if(!candidate) return
+  if(training.active) return puzzleMove(candidate,dragged)
   const line=prior?.manual ? prior : startPractice()
   const step=line.step-Number(replace), ply=line.base+step
   if(line.game.positions[ply].end) return notice(line.game.positions[ply].end+'. Go back to try another move.')
@@ -110,8 +112,10 @@ async function scorePractice(line) {
           if(k>line.base && k<=line.game.moves.length)
             line.reviews[k]=grade(line.game,line.scores,k,line.reviews[k-1])
         }
-        drawBoard()
-        practiceCoach(line)
+        if(!training.active) {
+          drawBoard()
+          practiceCoach(line)
+        }
       } catch(err) {
         if(state.line!==line) return
         line.engine?.close()
@@ -161,8 +165,10 @@ function practiceCoach(line) {
 function squareEl(sq){return $('board').querySelector('[data-square="'+sq+'"]')}
 function clearSelection() {
   keyFile=null
+  const cancelPreview=gesture?.mark
   gesture?.ghost?.remove()
   gesture=null
+  if(cancelPreview) drawMarks()
   if(!selection) return
   for(const sq of [selection.from,...selection.moves.map(m=>m.to)]) {
     squareEl(sq)?.classList?.remove('chosen','legal','take','dragSource','hoverTarget')
@@ -172,6 +178,7 @@ function clearSelection() {
 }
 function chooseSquare(sq) {
   clearSelection()
+  if(training.active && painted.end) return
   if(painted.end) return notice(painted.end+'. Go back to try another move.')
   const board=new Chess(painted.fen)
   const moves=board.moves({square:sq,verbose:true})
@@ -207,19 +214,66 @@ function boardKey(e) {
   keyFile=null
   return false
 }
+const marks={arrows:new Set(),circle:null,hideHint:false}
+function resetMarks(){
+  marks.arrows.clear()
+  marks.circle=null
+  marks.hideHint=false
+}
+function drawMarks(){
+  const preview=gesture?.mark && gesture.target
+  const circle=preview && preview===gesture.sq ? preview : marks.circle
+  const arrows=new Set(marks.arrows)
+  if(preview && preview!==gesture.sq) arrows.add(gesture.sq+preview)
+  let svg=''
+  if(circle){
+    const [x,y]=boardPoint(circle)
+    svg='<circle class="boardRing" cx="'+x+'" cy="'+y+'" r="44"/>'
+  }
+  for(const move of arrows) svg+='<g data-arrow="'+move+'">'+arrowShape(move,true)+'</g>'
+  $('boardMarks').innerHTML=svg
+}
+function clearBoardMarks(){
+  marks.arrows.clear()
+  marks.circle=null
+  drawMarks()
+  if(painted.hint){
+    if(training.active) {
+      training.current.hint=1
+      drawChallenge(training.current)
+    } else marks.hideHint=true
+    drawBoard()
+  }
+}
 function bindBoard() {
   const board=$('board')
+  board.oncontextmenu=e=>e.preventDefault()
   function hit(e) {
     const rect=board.getBoundingClientRect?.()
     if(!rect) return
     let col=Math.floor(8*(e.clientX-rect.left)/rect.width)
     let row=Math.floor(8*(e.clientY-rect.top)/rect.height)
     if(col<0 || col>7 || row<0 || row>7) return
-    if(state.flips){col=7-col;row=7-row}
+    if(boardFlipped()){col=7-col;row=7-row}
     return 'abcdefgh'[col]+(8-row)
   }
   board.onpointerdown=e=>{
-    if(!e.isPrimary || e.button>0) return
+    if(!e.isPrimary) return
+    if(e.button===2){
+      const sq=hit(e)
+      if(!sq) return
+      e.preventDefault()
+      stop()
+      $('play').innerHTML=icon('play')
+      clearSelection()
+      gesture={mark:true,id:e.pointerId,sq,target:sq}
+      board.setPointerCapture(e.pointerId)
+      drawMarks()
+      return
+    }
+    if(e.button>0) return
+    clearBoardMarks()
+    if(training.active && painted.end) return
     const sq=hit(e), position=sq && new Chess(painted.fen)
     const own=sq && position.get(sq)?.color===position.turn()
     const reselect=selection?.from===sq
@@ -233,6 +287,11 @@ function bindBoard() {
   }
   board.onpointermove=e=>{
     const g=gesture
+    if(g?.mark && g.id===e.pointerId){
+      const target=hit(e)
+      if(target!==g.target){g.target=target;drawMarks()}
+      return
+    }
     if(!g?.own || g.id!==e.pointerId || !selection) return
     if(!g.ghost) {
       if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<5) return
@@ -253,12 +312,21 @@ function bindBoard() {
       if(target && selection.moves.some(m=>m.to===target)) squareEl(target)?.classList.add('hoverTarget')
     }
   }
-  board.onpointercancel=clearSelection
-  board.onlostpointercapture=()=>{if(gesture) clearSelection()}
+  board.onpointercancel=()=>{clearSelection();drawMarks()}
+  board.onlostpointercapture=()=>{if(gesture) board.onpointercancel()}
   board.onpointerup=e=>{
     const g=gesture
     if(!g || g.id!==e.pointerId) return
     const dest=hit(e),dx=e.clientX-g.x,dy=e.clientY-g.y
+    if(g.mark){
+      gesture=null
+      if(dest===g.sq) marks.circle=marks.circle===dest?null:dest
+      else if(dest){
+        const arrow=g.sq+dest
+        if(!marks.arrows.delete(arrow)) marks.arrows.add(arrow)
+      }
+      return drawMarks()
+    }
     if(g.own && dest && dest!==g.sq && selection) return playPractice(g.sq,dest,undefined,true)
     if(g.ghost || (g.sq && !dest)) return clearSelection()
     gesture=null

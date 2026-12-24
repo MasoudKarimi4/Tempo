@@ -32,14 +32,15 @@ function stub() {
   return {classList:{toggle(){},remove(){},add(){}},setAttribute(){},dataset:{},innerHTML:'',value:'',
     focus(){},querySelector(){return null},showModal(){this.open=true},close(){this.open=false}}
 }
-function start(settings) {
+function start(settings,existing) {
   const elements=new Map(), storage=new Map()
+  if(existing) for(const k of ['tempo:puzzleHistory','tempo:puzzleFilters'])storage.set(k,existing.getItem(k))
   if(settings)storage.set('tempo:settings',JSON.stringify(settings))
   const get=id=>{if(!elements.has(id)) elements.set(id,stub());return elements.get(id)}
   const document={getElementById:get, querySelector:get, querySelectorAll:()=>[],addEventListener(k,cb){this['on'+k]=cb},documentElement:stub()}
   const env={...globals,document,window:{addEventListener(){}},Worker,
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}}
-  vm.runInNewContext('"use strict";\n'+script+'\n;globalThis.testAPI={state,action,loadGame,findGames,importText,fileRead,render}',env)
+  vm.runInNewContext('"use strict";\n'+script+'\n;globalThis.testAPI={state,action,loadGame,findGames,importText,fileRead,render,training,puzzleGame,openPuzzle,puzzles:DATA.puzzles,puzzlePool,boardFlipped}',env)
   return {...env.testAPI,get,env}
 }
 async function finish(state) {
@@ -55,7 +56,7 @@ function practiceBoard(app){
   const pointer=(sq,pointerType='mouse')=>{
     const x=sq.charCodeAt(0)-97,y=8-Number(sq[1])
     return {pointerType,isPrimary:true,pointerId:1,button:0,
-      clientX:35+50*(state.flips?7-x:x),clientY:45+50*(state.flips?7-y:y)}
+      clientX:35+50*(app.boardFlipped()?7-x:x),clientY:45+50*(app.boardFlipped()?7-y:y)}
   }
   const drag=(a,b=a,type)=>{
     board.onpointerdown(pointer(a,type))
@@ -72,6 +73,184 @@ async function analyzedLine(state) {
   assert.ok(line.scores[line.base+line.step]?.[0])
   return line
 }
+test('right drag previews and toggles arrows, one ring follows flips and left click clears',()=>{
+  const app=start({showArrows:true}),{get,state,action,render}=app
+  const {board,pointer,tap}=practiceBoard(app)
+  const svg=()=>get('boardMarks').innerHTML
+  const right=sq=>({...pointer(sq),button:2,preventDefault(){}})
+  const mark=(a,b=a)=>{
+    board.onpointerdown(right(a))
+    board.onpointermove(right(b))
+    board.onpointerup(right(b))
+  }
+  let prevented=false
+  board.oncontextmenu({preventDefault(){prevented=true}})
+  assert.ok(prevented)
+  mark('a3','c3')
+  mark('c5','b6')
+  mark('f3','g5')
+  assert.match(svg(),/data-arrow="f3g5".*M-100 0V165/)
+  mark('a3')
+  assert.match(svg(),/boardRing" cx="50" cy="550"/)
+  mark('b6')
+  assert.equal(svg().match(/boardRing/g).length,1)
+  assert.match(svg(),/boardRing" cx="150" cy="250"/)
+  mark('b6')
+  assert.doesNotMatch(svg(),/boardRing/)
+  mark('a3','c3')
+  assert.equal(svg().match(/data-arrow/g).length,2)
+  mark('b6')
+  action('flip')
+  render()
+  assert.match(svg(),/boardRing" cx="650" cy="550"/)
+  assert.match(svg(),/data-arrow="c5b6".*translate\(650 550\)/)
+  assert.equal(state.current,34)
+  assert.equal(state.line,null)
+  tap('a3')
+  assert.equal(svg(),'')
+  assert.doesNotMatch(board.innerHTML,/class="hint"/)
+  tap('c3')
+  assert.equal(state.line.moves[0].san,'Qxc3')
+  action('back')
+  assert.match(board.innerHTML,/class="hint"/)
+})
+test('puzzle annotations do not count as attempts and cancel on lost capture or puzzle changes',()=>{
+  const app=start(),{get,action,training}=app
+  action('puzzles')
+  const {board,pointer}=practiceBoard(app)
+  const right=sq=>({...pointer(sq),button:2,preventDefault(){}})
+  const svg=()=>get('boardMarks').innerHTML
+  board.onpointerdown(right('e2'))
+  board.onpointermove(right('e4'))
+  assert.match(svg(),/data-arrow="e2e4"/)
+  board.onlostpointercapture()
+  assert.equal(svg(),'')
+  board.onpointerdown(right('h8'))
+  board.onpointerup({...right('h8'),clientX:-10})
+  assert.equal(svg(),'')
+  board.onpointerdown(right('e2'))
+  board.onpointerup(right('e4'))
+  assert.match(svg(),/data-arrow="e2e4"/)
+  assert.equal(training.current.mistakes,0)
+  assert.equal(training.history.length,0)
+  action('pzNext')
+  assert.equal(svg(),'')
+})
+test('puzzle pack contains distinct playable positions and complete legal solutions',()=>{
+  const {puzzleGame,puzzles}=start()
+  const seen=new Set()
+  for(const row of puzzles){
+    const game=puzzleGame(row)
+    const fen=game.positions[1].fen.split(' ').slice(0,4).join(' ')
+    assert.ok(!seen.has(fen),row[0])
+    seen.add(fen)
+    assert.ok(game.moves.length>=2 && game.moves.length%2===0)
+    assert.equal(game.positions.at(-1).end==='Checkmate',row[4].split(' ').includes('mate'))
+    assert.ok(game.positions.slice(0,-1).every(pos=>!pos.end))
+    assert.match(row[5],/^[A-Za-z0-9]{8}(\/black)?#\d+$/)
+  }
+  assert.equal(seen.size,999)
+})
+test('mixed training hides analysis, auto-plays the defense, and restores the review',async()=>{
+  const app=start({showArrows:true,animations:false}),{state,training,puzzles,openPuzzle,action,get}=app
+  const {drag,board}=practiceBoard(app)
+  const before=board.innerHTML
+  action('puzzles')
+  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  const p=training.current
+  assert.equal(p.current,1)
+  assert.equal(p.flips,false)
+  assert.doesNotMatch(board.innerHTML,/class="hint"/)
+  assert.doesNotMatch(get('challenge').innerHTML,/Qe6|Mate in 2/)
+  action('next')
+  assert.equal(p.current,1)
+  drag('e2','e6')
+  assert.ok(p.waiting)
+  assert.equal(p.current,2)
+  await delay(320)
+  assert.equal(p.current,3)
+  drag('e6','f7')
+  assert.equal(p.result,'solved')
+  assert.equal(training.history.length,1)
+  assert.match(get('challenge').innerHTML,/Puzzle solved.*Mate in 2.*Qf7#/)
+  action('first')
+  assert.equal(p.current,1)
+  action('review')
+  assert.equal(state.current,34)
+  assert.equal(board.innerHTML,before)
+})
+test('hints, alternative mates, attempts, wrong moves and revealed solutions',async()=>{
+  const app=start(),{training,action,openPuzzle,get,puzzles}=app
+  const {drag,board}=practiceBoard(app)
+  action('puzzles')
+  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  drag('e2','f5')
+  assert.equal(training.current.mistakes,0)
+  drag('e2','e3')
+  assert.equal(training.current.mistakes,1)
+  const until=Date.now()+8000
+  while(!training.current.feedback.includes('allows') && Date.now()<until)await delay(40)
+  assert.match(training.current.feedback,/allows/)
+  action('pzHint')
+  action('pzHint')
+  assert.match(board.innerHTML,/data-move="e2e6"/)
+  action('pzReveal')
+  assert.equal(training.history[0].result,'revealed')
+  assert.equal(training.current.current,2)
+  action('pzStep',4)
+  assert.equal(training.current.current,4)
+  action('pzHistory')
+  assert.match(get('modalBody').innerHTML,/Revealed/)
+  action('pzRecent',0)
+  assert.equal(training.current.current,1)
+  openPuzzle(['test','6k1/8/5KQ1/8/8/8/8/7R b - - 0 1','g8f8 g6f7',0,'mate','example'])
+  action('pzHint')
+  drag('h1','h8')
+  assert.equal(training.current.result,'assisted')
+  assert.equal(training.current.game.moves.at(-1).san,'Rh8#')
+})
+test('theme and difficulty filters randomize outside the latest 20 attempts and restore after reload',()=>{
+  const app=start(),{get,training,action,env,puzzlePool}=app
+  action('puzzles')
+  const change=(id,value)=>get('puzzleOptions').onchange({target:{id,value}})
+  change('pzTheme','fork')
+  change('pzLevel','hard')
+  assert.ok(puzzlePool().length>20)
+  for(let i=0;i<26;i++){
+    const row=training.current.row
+    assert.ok(row[4].split(' ').includes('fork'))
+    assert.ok(row[3]>=1400 && row[3]<1800)
+    assert.ok(!training.history.some(h=>h.id===row[0]))
+    action('pzNext')
+  }
+  assert.equal(training.history.length,20)
+  const restored=start({},env.localStorage)
+  restored.action('puzzles')
+  assert.equal(restored.training.history.length,20)
+  assert.equal(restored.training.filter.theme,'fork')
+  assert.ok(!training.history.some(h=>h.id===restored.training.current.row[0]))
+  change('pzTheme','promotion')
+  assert.equal(training.current.flips,true)
+  assert.equal(training.current.row[0],'01oGn')
+  action('pzNext')
+  assert.equal(training.current.row[0],'01oGn')
+})
+test('personal training checks a missed mate with Stockfish and leaves saved games untouched',async()=>{
+  const app=start({depth:8}),{training,state,action,loadGame,env}=app
+  const {drag}=practiceBoard(app)
+  loadGame('1.f3 e5 2.g4 a6 *')
+  await finish(state)
+  const history=env.localStorage.getItem('tempo:history')
+  action('puzzles')
+  await action('pzPersonal')
+  assert.equal(training.current.row[3],0)
+  assert.equal(training.current.game.moves[1].lan,'d8h4')
+  drag('d8','h4')
+  assert.equal(training.current.result,'solved')
+  assert.equal(training.history[0].personal[3],0)
+  assert.equal(env.localStorage.getItem('tempo:history'),history)
+  action('review')
+})
 test('a legal drag starts an independent graded variation with a playable Stockfish reply',async()=>{
   const app=start({depth:8}), {state,action,get,loadGame}=app
   const {drag,board}=practiceBoard(app)

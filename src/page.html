@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f7f5">
-  <title>Tempo 1.6 · Chess analysis</title>
+  <title>Tempo 1.7 · Chess analysis</title>
   <style>/*STYLES*/</style>
 </head>
 <body>
@@ -16,7 +16,8 @@
         <path d="M4 39h28l-2.3 3H2z"/><circle cx="18" cy="12.2" r="1.6" fill="white"/>
       </svg>Tempo
     </a>
-    <nav aria-label="Primary"><button data-act="review" class="current"><i data-icon="analysis"></i>Analysis</button>
+    <nav aria-label="Primary"><button id="reviewTab" data-act="review" aria-label="Analysis" class="current"><i data-icon="analysis"></i>Analysis</button>
+      <button id="puzzleTab" data-act="puzzles" aria-label="Puzzles"><i data-icon="puzzle"></i>Puzzles</button>
       <button data-act="library" aria-label="My games" title="My games"><i data-icon="history"></i>My games</button></nav>
     <div class="actions"><button id="sound" data-act="sound" class="smallIcon" aria-label="Move sounds"></button>
     <button data-act="settings" class="smallIcon" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
@@ -64,6 +65,11 @@
       </div>
       <div id="list" tabindex="0"></div>
     </div>
+  </section>
+  <section id="trainer" aria-label="Puzzle training" hidden>
+    <div class="card puzzleCard" id="challenge" aria-live="polite"></div>
+    <div class="card puzzleCard" id="puzzleOptions"></div>
+    <div class="card puzzleCard" id="puzzleStats"></div>
   </section>
 </main>
 <dialog id="modal" aria-labelledby="dialogTitle"><div id="modalBody"></div></dialog>

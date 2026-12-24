@@ -12,6 +12,15 @@ Step through the game or an engine line to see each piece move. Disable **Animat
 
 The engine loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
 
+## Puzzles
+
+Open **Puzzles** for 999 rated positions from real games. The opponent’s setup move is highlighted and the board faces the side you play. Drag a piece or tap two squares. Tempo plays the defense automatically. Keep going until you finish the line.
+
+- Choose **Mixed themes** to hide the tactic, or practice forks, sacrifices, checkmates, defense and other themes. The difficulty filter uses the published puzzle rating. Changing a filter starts a new puzzle.
+- **Hint** identifies the piece. **More help** shows its move. On a legal miss, local Stockfish suggests an opponent reply. **Solution** reveals the line. Select a move to inspect its purpose. Tempo checks the published continuation and accepts alternative immediate checkmates. It can miss equivalent non-mating lines.
+- **From my games** looks for a missed win in completed reviews. When a saved Chess.com username matches a player, Tempo focuses on that player. Otherwise it looks at both colors. Stockfish rechecks promising positions at depth 12 before presenting a one-move challenge. Some games have no clear candidates.
+- **History** stores the last 20 attempts in this browser, including skips, reveals and assisted solves. Select a result to retry it. Random draws avoid these positions when possible and rotate through older attempts in small pools. Personal exercises include the position and player names. Clear site data to remove local puzzle history.
+
 ## First review
 
 The first screen opens at 17...Be6 in Donald Byrne vs Bobby Fischer, New York, 1956. Try **Show line** to see why Stockfish recommends 18.Qxc3. Switch to **Alternative** to compare the other candidate. **Back to game** returns to the played move. Go forward one step to see how accepting the queen changed the evaluation.
@@ -25,6 +34,8 @@ Use **Import game** to choose any of these inputs.
 Tempo analyzes standard chess. It reads the main line, including PGN starting positions, castling, promotion, en passant, and clock annotations. It ignores side variations in the source. Use it for completed games and personal study.
 
 ## Explore the game
+
+On the puzzle and review boards, hold the right mouse button and drag to draw an orange arrow. Draw the same arrow again to erase it. Right-click to circle one square, click another with the right button to move the circle, or right-click it again to remove it. Left-click anywhere on the board to clear the markings. Flipping the board keeps them aligned with their squares.
 
 Drag a piece or tap it and then its destination to try a move from the recorded game or an engine line. Dots mark legal moves and rings mark captures. On touchscreens, start a navigation swipe on an empty square. For keyboard input, focus the board, press Enter and type the two squares, such as **a3c3**.
 
@@ -86,6 +97,8 @@ Node.js 20 or newer is sufficient. The package has no install step. Run these co
 Source modules under src hold the rules adapter, engine transport, grading and explanations, interface and styles. The build script inlines all resources. It checks the two engine release files against the upstream SHA-256 digests.
 
 ## Third-party credits and corresponding source
+
+- [Lichess open puzzle database](https://database.lichess.org/#puzzles), CC0, via [aKevinM’s 999-row sample](https://github.com/aKevinM/Lichess-Puzzles-Analysis/blob/main/lichess_db_puzzle_sample.csv) (Git blob `a02d7a2602f9f492c7134593350e038e2c64b11c`). The compact pack retains puzzle IDs, starting positions, moves, ratings, themes and game links. Mate-in-one tags were filled from the final board where missing.
 
 - The four board sounds are existing, unmodified WAV effects from [chessvault-app/chess-sounds-gen](https://github.com/chessvault-app/chess-sounds-gen/tree/main/out/wav), GPL-3.0-or-later. The original move-self, move-opponent, capture and castle samples are base64 encoded in vendor/board-sounds.json. See vendor/Stockfish-LICENSE.txt for the GPL v3 text.
 

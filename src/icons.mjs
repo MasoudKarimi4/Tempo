@@ -1,4 +1,8 @@
 const icons = {
+  puzzle:'<path d="M4 4h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 1 0-6Z"/>',
+  bulb:'<path d="M9 17h6c0-4 4-4 4-9a7 7 0 1 0-14 0c0 5 4 5 4 9Zm1 4h4"/>',
+  tick:'<path d="m5 12 5 5L20 6"/>',
+  shuffle:'<path d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c2 0 3-2 4-4m4-5c1-2 2-3 4-3h3m-3-3 3 3-3 3"/>',
   volume:'<path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   muted:'<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m-6 0 6-6"/>',
   analysis:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7.5 16v-4m4.5 4V7m4.5 9v-6"/>',

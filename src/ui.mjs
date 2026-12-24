@@ -34,6 +34,7 @@ function showSettings() {
 }
 function loadGame(pgn, options={}) {
   const game = readGame(pgn,DATA.book)
+  if(training.active) exitPuzzles()
   game.id=String(performance.now())
   stop()
   leaveLine()
@@ -140,7 +141,7 @@ function drawPlayer(c, location, moves, pos) {
 }
 function indexSquare(square) {
   const i = (8-Number(square[1]))*8+square.charCodeAt(0)-97
-  return state.flips?63-i:i
+  return boardFlipped()?63-i:i
 }
 // Only animate a single legal step. A jump, flip or switch between unrelated
 // lines must never imply that a piece travelled across several positions.
@@ -193,19 +194,44 @@ function boardArrow({game,current:i,line,scores}) {
   const best=scores[Math.max(0,i-1)]?.[0]?.pv?.[0]
   return {kind:'move',move:last?.san.endsWith('#') ? last.lan : best}
 }
+// Coordinates are stored as squares so marks follow the board when flipped.
+function boardPoint(square) {
+  const j=indexSquare(square)
+  return [j%8*100+50,Math.floor(j/8)*100+50]
+}
+function arrowShape(move,manual=false) {
+  const [x,y]=boardPoint(move.slice(0,2)), [tx,ty]=boardPoint(move.slice(2,4))
+  const dx=tx-x,dy=ty-y
+  if(manual && Math.abs(dx*dy)===20000) {
+    // Knight moves follow the long leg first, then turn into the target.
+    const horizontal=Math.abs(dx)===200
+    const angle=horizontal?Math.sign(dy)*90:dx>0?0:180
+    const start=(horizontal?Math.sign(dy)*dx:-Math.sign(dx)*dy)*.825
+    return '<g transform="translate('+tx+' '+ty+') rotate('+angle+')"><path d="M0 0 -36 -26V-11H-100V11H-36V26Z"/>'+
+      '<path d="M-100 0V'+start+'" fill="none" stroke="currentColor" stroke-width="22" stroke-linecap="butt"/>'+
+      '<circle cx="-100" cy="0" r="11"/></g>'
+  }
+  const angle=Math.atan2(dy,dx)*180/Math.PI, shaft=Math.hypot(dx,dy)-35
+  return '<g transform="translate('+tx+' '+ty+') rotate('+angle+')"><path d="M0 0 -36 -26V-11H-'+shaft+'v22H-36V26Z"/></g>'
+}
 function drawBoard(animate=false) {
-  const {game, current:i, flips, line, reviews, scores} = state
+  const puzzle=training.active && training.current
+  const {game, current:i, flips, line, reviews, scores} = puzzle || state
   const pos = line?.step ? {fen:line.moves[line.step-1].after} : game.positions[line?.base??i]
   const last = line ? line.moves[line.step-1] : game.moves[i-1]
+  const newPosition=painted?.game!==game || painted.fen!==pos.fen || painted.last!==last
+  if(newPosition) resetMarks()
   const board = new Chess(pos.fen)
   const cells = board.board().flat()
   const played = game.moves.slice(0,line?.base??i).concat(line ? line.moves.slice(0,line.step):[])
-  drawPlayer(flips?'w':'b','top',played,pos)
-  drawPlayer(flips?'b':'w','bottom',played,pos)
+  if(!puzzle) {
+    drawPlayer(flips?'w':'b','top',played,pos)
+    drawPlayer(flips?'b':'w','bottom',played,pos)
+  }
   const practice = line?.manual
   const ply = practice ? line.base+line.step : i
   const label = practice ? (line.step ? line.reviews[ply]?.label : null) : !line && reviews[i]?.label
-  const end = practice ? line.game.positions[ply].end : line?.step ? positionEnd(board) : pos.end
+  const end = puzzle && (puzzle.result || puzzle.waiting) ? 'Locked' : practice ? line.game.positions[ply].end : line?.step ? positionEnd(board) : pos.end
   const isCheck = board.inCheck()
   let squares = ''
   for(let k=0;k<64;k++){
@@ -221,16 +247,10 @@ function drawBoard(animate=false) {
   const {kind,move:candidate} = practice
     ? line.step ? boardArrow({game:line.game,scores:line.scores,current:ply}) : {kind:'line',move:line.moves[0]?.lan}
     : boardArrow(state)
-  const hint = prefs.showArrows && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(candidate) ? candidate : null
-  if (hint) {
-    const a = indexSquare(hint.slice(0,2)), b = indexSquare(hint.slice(2,4))
-    const x = j => j%8*100+50, y = j => Math.floor(j/8)*100+50
-    const angle = Math.atan2(y(b)-y(a),x(b)-x(a))*180/Math.PI
-    const len = Math.hypot(x(b)-x(a),y(b)-y(a))
-    // Each square spans 100 units. Leave the source piece visible and point at the target's center.
-    const shaft = len-35
-    squares += '<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800"><g transform="translate('+x(b)+' '+y(b)+') rotate('+angle+')"><path d="M0 0 -36 -26V-11H-'+shaft+'v22H-36V26Z"/></g></svg>'
-  }
+  const hint = marks.hideHint ? null : puzzle ? (puzzle.hint===2 && !puzzle.result ? game.moves[i]?.lan : null)
+    : prefs.showArrows && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(candidate) ? candidate : null
+  if(hint) squares+='<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800">'+arrowShape(hint)+'</svg>'
+  squares+='<svg id="boardMarks" aria-hidden="true" viewBox="0 0 800 800"></svg>'
   const frame={game,fen:pos.fen,last,flips,coords:prefs.coords,label,hint,kind,end}
   const same=painted && painted.game===game && painted.fen===frame.fen && painted.flips===flips &&
     painted.coords===frame.coords && painted.last===last && painted.end===end
@@ -248,9 +268,14 @@ function drawBoard(animate=false) {
   } else {
     clearSelection()
     target.innerHTML=squares
+    drawMarks()
     if(animate) animateStep(painted,frame)
   }
   painted=frame
+  if(puzzle) {
+    target.setAttribute('aria-label','Puzzle. '+side(board.turn())+' to move. '+(last?prefix(last)+last.san:''))
+    return
+  }
   $('coach').dataset.arrow=hint ? kind : ''
   const arrowLabel = kind==='line'?'Next move in line':kind==='reply'?'Best reply':'Best move'
   const help=$('boardHelp')
@@ -406,6 +431,7 @@ function drawList(centerSelected, incremental=false) {
   else list.scrollTop=centerSelected?0:scroll
 }
 function render(centerSelected=true, incremental=false, animate=false) {
+  if(training.active) return drawBoard()
   drawBoard(animate)
   graph()
   drawCoach()
@@ -437,7 +463,21 @@ function explore(base,rank=0){
 }
 function action(act,id) {
   clearSelection()
+  if(act==='puzzles') return enterPuzzles()
+  if(training.active && act==='review') {exitPuzzles();return render()}
+  if(training.active && act.startsWith('pz')) return puzzleAction(act,id)
+  if(training.active && act==='flip') {
+    training.current.flips=!training.current.flips
+    return drawPuzzle()
+  }
+  if(training.active && ['first','last','prev','next','play','arrows','back','step','line','better','jump'].includes(act)) {
+    const p=training.current
+    if(p.result && ['first','prev','next','last'].includes(act))
+      puzzleAction('pzStep',({first:1,last:p.game.moves.length,prev:p.current-1,next:p.current+1})[act])
+    return
+  }
   if(act==='arrows'){
+    marks.hideHint=false
     prefs.showArrows=!prefs.showArrows
     showSettings()
     return drawBoard()
@@ -482,6 +522,7 @@ function action(act,id) {
   }
 }
 function init() {
+  initPuzzles()
   for(const el of all('[data-icon]')) el.outerHTML=icon(el.dataset.icon)
   showSettings()
   document.addEventListener('click',event=>{
@@ -506,7 +547,11 @@ function init() {
   $('graph').onpointermove=e=>{if($('graph').hasPointerCapture(e.pointerId))pick(e)}
   bindBoard()
   $('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()}
-  $('modal').onclose=()=>{archiveController?.abort();promotion=null}
+  $('modal').onclose=()=>{
+    archiveController?.abort()
+    promotion=null
+    if(training.job?.task==='generate') cancelPuzzleJob()
+  }
   window.addEventListener('resize',()=>drawList(true))
   loadGame(DATA.sample)
 }

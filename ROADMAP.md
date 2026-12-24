@@ -2,12 +2,14 @@
 
 The next milestone is a retry mode that hides the solution while you replay a critical position.
 
-## v1.6 baseline
+## v1.7 baseline
 
 - [x] Import PGN, pasted moves and completed games from public Chess.com archives. Remember the last username.
 - [x] Review locally with Stockfish, move grades, on-board badges, explanations and engine lines.
 - [x] Animate pieces, show move times when available and toggle the best move or best reply arrow.
 - [x] Save the last 20 reviews in this browser and export annotated PGNs.
+- [x] Practice 999 real-game puzzles with randomized draws, theme and rating filters, hints and a separate 20-attempt history.
+- [x] Generate single-move exercises from missed winning chances in reviewed games with Stockfish.
 - [x] Try legal moves by dragging or tapping, get a Stockfish grade and reply, and return to the recorded game.
 
 ## v2.0 · Interactive review
@@ -30,7 +32,7 @@ The next milestone is a retry mode that hides the solution while you replay a cr
 
 ## v2.2 · Personalized training
 
-- [ ] Turn verified mistakes into puzzles using the retry board. Reject ambiguous positions or allow multiple sound solutions.
+- [ ] Extend personal exercises into multi-move lines and recognize more equivalent solutions.
 - [ ] Tag tactical patterns, schedule missed puzzles for spaced repetition and track success on later attempts.
 - [ ] Play against Stockfish from any reviewed position and rehearse opening deviations from personal games.
 

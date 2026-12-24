@@ -139,7 +139,7 @@ function settings() {
     [['move','Best move · turn just played'],['reply','Best reply · side to move'],['off','Off']].map(([v,n])=>'<option value="'+v+'" '+((prefs.showArrows?prefs.arrowMode:'off')===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
     '<p class="help">Green shows the recommended move for the turn you just reviewed. Blue shows the best reply. In a line, the arrow follows the next step.</p>'+
     check('coords','Board coordinates')+check('animations','Animate pieces')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
-    '<div class="row buttons"><button class="outline" data-act="save">Save settings</button><button class="primary" data-act="reanalyze">Save & reanalyze</button></div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
+    '<div class="row buttons"><button class="outline" data-act="save">Save settings</button>'+(training.active?'':'<button class="primary" data-act="reanalyze">Save & reanalyze</button>')+'</div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
 }
 function details(){
   const {current:i,game,scores,reviews}=state

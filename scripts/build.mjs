@@ -10,6 +10,7 @@ for (const [ext,hash] of Object.entries({
   if(createHash('sha256').update(fs.readFileSync(release+ext)).digest('hex') !== hash) throw new Error('Unexpected Stockfish '+ext)
 }
 const data = {
+  puzzles:JSON.parse(read('data/puzzles.json')),
   book:JSON.parse(read('data/book.json')),
   sample:read('data/century.pgn').trim(),
   analysis:JSON.parse(read('data/century.json')),
@@ -20,7 +21,7 @@ const data = {
 }
 // Bundle our flat module graph to allow file:// launches without a server.
 const rules = read('vendor/chess.mjs').replace(/^export \{.*$|^\/\/# sourceMappingURL=.*$/gm,'')
-const sources = ['engine','game','review','icons','sound','practice','ui','dialogs'].map(name=>read('src/'+name+'.mjs')
+const sources = ['engine','game','review','icons','sound','practice','puzzles','ui','dialogs'].map(name=>read('src/'+name+'.mjs')
   .replace(/^import .+$/gm,'').replace(/^export /gm,'')).join('\n')
 const js = [
   'const { Chess, DEFAULT_POSITION } = (()=>{\n'+rules+'\nreturn { Chess, DEFAULT_POSITION }})()',
@@ -31,7 +32,7 @@ const js = [
   'const DATA = '+JSON.stringify(data),
   sources, 'init()'
 ].join(';\n').replace(/<\/script/gi,'<\\/script')
-const css = read('src/style.css').replace('FONT_BASE64',()=>read('vendor/Manrope.base64').trim())
+const css = read('src/style.css').replace('FONT_BASE64',()=>read('vendor/Manrope.base64').trim())+'\n'+read('src/puzzles.css')
 const html = read('src/page.html').replace('/*STYLES*/',()=>css).replace('/*APP*/',()=>js)
 fs.writeFileSync('Tempo.html',html)
 fs.mkdirSync('docs',{recursive:true})
