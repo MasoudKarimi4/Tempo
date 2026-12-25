@@ -119,7 +119,9 @@ The explanations use legal moves, attacks, pins, possible recaptures and the eng
 
 ### Compatibility mode
 
-The engine loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
+**Optional Stockfish 19 Full.** Choose **Settings → Review engine → Stockfish 19 Full → Save & reanalyze** for the larger neural network. Save settings alone applies to future reviews. Full requires a worker and downloads about 99 MB from UNPKG on first use, verified against a pinned hash. The download contains no game data. Variations use the reviewed game's engine. Saved reviews and the sample keep their original scores until reanalyzed. Puzzle checks use Lite. Switch back to Lite for offline use or low-memory devices.
+
+Lite loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
 
 ## Privacy and storage
 
@@ -146,6 +148,7 @@ Source modules under src hold the rules adapter, engine transport, grading and e
 
 - [Lichess open puzzle database](https://database.lichess.org/#puzzles), CC0, via [aKevinM’s 999-row sample](https://github.com/aKevinM/Lichess-Puzzles-Analysis/blob/main/lichess_db_puzzle_sample.csv) (Git blob `a02d7a2602f9f492c7134593350e038e2c64b11c`). The compact pack retains puzzle IDs, starting positions, moves, ratings, themes and game links. Mate-in-one tags were filled from the final board where missing.
 - The four board sounds are existing, unmodified WAV effects from [chessvault-app/chess-sounds-gen](https://github.com/chessvault-app/chess-sounds-gen/tree/main/out/wav), GPL-3.0-or-later. The original move-self, move-opponent, capture and castle samples are base64 encoded in vendor/board-sounds.json. See vendor/Stockfish-LICENSE.txt for the GPL v3 text.
+- [Stockfish.js v19.0.2](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) Full single-threaded wrapper and optional WebAssembly engine from stockfish@19.0.2, GPLv3.
 - [Stockfish.js v19.0.1](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1), by Nathan Rugg, the Stockfish developers and contributors. The unmodified stockfish-19-lite-single.js and .wasm release files include the small network by Chris Bao. [Exact corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.1). [Source archive](https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.1.zip). GPLv3 text in vendor/Stockfish-LICENSE.txt.
 - [chess.js 1.4.0](https://github.com/jhlywa/chess.js/tree/v1.4.0), Jeff Hlywa, BSD-2-Clause. See vendor/Chess-LICENSE.txt.
 - [Cburnett chess pieces via Lichess](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett), by Colin M.L. Burnett. SVG originals in vendor/pieces.json with colors adjusted at display time. Used under the GPL option.

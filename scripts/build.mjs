@@ -9,6 +9,8 @@ for (const [ext,hash] of Object.entries({
 })) {
   if(createHash('sha256').update(fs.readFileSync(release+ext)).digest('hex') !== hash) throw new Error('Unexpected Stockfish '+ext)
 }
+const fullWrapper = read('vendor/stockfish-19-single.js')
+if(createHash('sha256').update(fullWrapper).digest('hex') !== 'e0e7d840d43fdd3070ff90390573dc75f89ff36798ac94b9daf1e5a83343fd08') throw Error('Unexpected Full wrapper')
 const data = {
   puzzles:JSON.parse(read('data/puzzles.json')),
   book:JSON.parse(read('data/book.json')),
@@ -29,6 +31,8 @@ const js = [
   // local bindings so it doesn't auto-install its URL-based worker protocol.
   'function stockfishFactory(){ const document={currentScript:{}}; let onmessage;\n'+
     read(release+'js')+'\nreturn document.currentScript._exports\n}',
+  'function fullFactory(){ const document={currentScript:{}}; let onmessage;\n'+
+    fullWrapper+'\nreturn document.currentScript._exports\n}',
   'const DATA = '+JSON.stringify(data),
   sources, 'init()'
 ].join(';\n').replace(/<\/script/gi,'<\\/script')

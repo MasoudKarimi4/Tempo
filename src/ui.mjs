@@ -1,6 +1,6 @@
 import { Chess } from '../vendor/chess.mjs'
 import { names, value, opponent, side, prefix, readGame, tag, variation, formatScore, clockText, positionEnd } from './game.mjs'
-import { browserWorker, createEngine, inPageEngine } from './engine.mjs'
+import { fullBytes, browserWorker, createEngine, inPageEngine } from './engine.mjs'
 import { classify, grade, stats, explain, lineReason, grades, isCritical } from './review.mjs'
 import { icon } from './icons.mjs'
 
@@ -42,7 +42,7 @@ function loadGame(pgn, options={}) {
   const isDemo = game.pgn === DATA.sample
   const result = options.cached || (isDemo && !options.reanalyze ? DATA.analysis : null)
   const scores = result?.scores || []
-  Object.assign(state,{game, isDemo, scores, depth:result?.depth || prefs.depth,
+  Object.assign(state,{game, isDemo, scores, full:result ? !!result.full : prefs.engine==='full', depth:result?.depth || prefs.depth,
     current:Math.min(game.moves.length,options.ply ?? (isDemo?34:1)), flips:options.flips??false,
     reviews:classify(game,scores), tab:'moves',line:null, engine:null, error:'', done:!!result,
     starting:!result, verifying:false, fallback:!!result?.fallback})
@@ -53,7 +53,7 @@ function loadGame(pgn, options={}) {
   if (!result) analyze()
 }
 async function analyze() {
-  const {game, scores, depth} = state
+  const {game, scores, depth, full} = state
   let active
   try {
     // Keep completed positions if the worker fails halfway through the review.
@@ -61,7 +61,9 @@ async function analyze() {
     let last = 0
     for (const transport of [browserWorker,inPageEngine]) {
       try {
-        active = createEngine(transport(DATA.binary))
+        const binary=full ? await fullBytes() : DATA.binary
+        if(state.game!==game) return
+        active = createEngine(transport(binary))
         state.engine = active
         await active.ready()
         if(state.game!==game) return
@@ -103,7 +105,7 @@ async function analyze() {
       } catch(err) {
         if(state.game!==game) return
         if(state.verifying) {state.verifying=false;break}
-        if(transport===inPageEngine) throw err
+        if(full || transport===inPageEngine) throw err
         active?.close()
         active=state.engine=null
         state.fallback=true
@@ -303,7 +305,7 @@ function drawBoard(animate=false) {
 function graph() {
   const {game,scores,current,depth,error,done} = state
   const num = scores.filter(Boolean).length, total=game.positions.length
-  const mode=state.fallback?'Compatibility':'Stockfish 19'
+  const mode=state.fallback?'Compatibility':state.full?'Stockfish 19 Full':'Stockfish 19'
   const stage=state.verifying?'Checking moves…':state.starting?(state.fallback?'Starting fallback…':'Starting engine…'):(state.fallback?'Compatibility ':'Analyzing ')+num+'/'+total
   $('engineStatus').innerHTML = '<i class="dot '+(error?'failed':done?'':'loading')+'"></i>'+(error?'Retry analysis':done?mode+' <b>·</b> '+(state.fallback?'Up to depth ':'Depth ')+depth:stage)
   $('engineStatus').dataset.act=error?'retry':'settings'
@@ -375,7 +377,7 @@ function drawCoach() {
   const suggest=score && !pos.end && variation(pos,score,1)[0]
   const diff = review && !review.best && before?.pv.length
   const title = m ? '<strong>'+prefix(m)+m.san+'</strong>' : '<strong>Starting position</strong>'
-  const expl = state.starting ? (state.fallback?'The background worker did not respond. Starting Stockfish directly in this tab…':'Loading the built-in Stockfish engine…') : explain(game,scores,reviews,i)
+  const expl = state.starting ? (state.fallback?'The background worker did not respond. Starting Stockfish directly in this tab…':state.full?'Loading Stockfish 19 Full (99 MB)…':'Loading the built-in Stockfish engine…') : explain(game,scores,reviews,i)
   const compare = diff ? variation(game.positions[i-1],before,1)[0] : null
   $('coach').innerHTML='<div class="spread"><h2>'+(label?badge(label,'featured'):'')+title+
     (label?'<span style="color:'+grades[label][1]+'">'+label+'</span>':'')+'</h2>'+

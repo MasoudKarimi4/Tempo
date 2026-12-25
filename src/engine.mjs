@@ -88,8 +88,9 @@ function startWorker() {
 }
 
 export function browserWorker(binary) {
-  const bytes = Uint8Array.from(atob(binary), c=>c.charCodeAt(0))
-  const source=[stockfishFactory,openStockfish,startWorker].map(fn=>fn.toString()).join('\n')+'\nstartWorker()'
+  const full = typeof binary !== "string"
+  const bytes = full ? binary : Uint8Array.from(atob(binary), c=>c.charCodeAt(0))
+  const source=[full ? 'const stockfishFactory='+fullFactory.toString()+';' : stockfishFactory,openStockfish,startWorker].map(fn=>fn.toString()).join('\n')+'\nstartWorker()'
   const jsUrl = URL.createObjectURL(new Blob([source], {type:'text/javascript'}))
   let worker
   try { worker = new Worker(jsUrl) }
@@ -131,5 +132,24 @@ export function inPageEngine(binary) {
       pending.catch(report)
     },
     close(){stopped=true}
+  }
+}
+
+// Share the verified download across reviews and variations in this tab.
+// Each worker gets its own transferable copy.
+let fullDownload
+export async function fullBytes() {
+  try {
+    fullDownload ??= fetch('https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-single.wasm',{
+      integrity:'sha256-mRvt4vJT67CP8B/MSCcPS5yOZrEtW9X41vUus+Ozp0A=',
+      credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)
+    }).then(response=>{
+      if(!response.ok) throw Error('Download failed')
+      return response.arrayBuffer()
+    })
+    return new Uint8Array(await fullDownload).slice()
+  } catch {
+    fullDownload=undefined
+    throw Error('Could not load Stockfish 19 Full. Check your connection or select Lite in Settings and reanalyze.')
   }
 }

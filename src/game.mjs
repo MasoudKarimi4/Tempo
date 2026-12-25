@@ -133,13 +133,13 @@ export function formatScore(line, digits=1) {
   return (Number(score) === 0 ? '' : line.cp > 0 ? '+' : '−') + score
 }
 
-export function annotated(game, scores, reviews, explanation) {
+export function annotated(game, scores, reviews, explanation, full=false) {
   const chess = new Chess(game.positions[0].fen)
   for (const [key,val] of Object.entries(game.headers)) {
     if (/^[a-z]\w*$/i.test(key)) chess.setHeader(key,String(val).replace(/["\r\n]/g,"'"))
   }
   chess.setHeader('Result', game.result)
-  chess.setHeader('Annotator','Tempo / Stockfish 19 Lite')
+  chess.setHeader('Annotator',full?'Tempo / Stockfish 19 Full':'Tempo / Stockfish 19 Lite')
   for (const [i,m] of game.moves.entries()) {
     chess.move(m.lan)
     const score = scores[i+1]?.[0], review = reviews[i+1]

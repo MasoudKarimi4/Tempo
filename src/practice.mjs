@@ -100,7 +100,9 @@ async function scorePractice(line) {
       try {
         if(!line.engine) {
           const transport=line.fallback?inPageEngine:browserWorker
-          line.engine=createEngine(transport(DATA.binary))
+          const binary=state.full ? await fullBytes() : DATA.binary
+          if(state.line!==line) return
+          line.engine=createEngine(transport(binary))
           await line.engine.ready()
           if(state.line!==line) return
           continue
@@ -120,7 +122,7 @@ async function scorePractice(line) {
         if(state.line!==line) return
         line.engine?.close()
         line.engine=null
-        if(!line.fallback){line.fallback=true;continue}
+        if(!state.full && !line.fallback){line.fallback=true;continue}
         line.error=err.message || 'Stockfish stopped.'
         practiceCoach(line)
         return

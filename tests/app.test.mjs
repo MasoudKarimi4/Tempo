@@ -661,3 +661,45 @@ test('multi-game file picker and invalid input',async()=>{
   await finish(state)
   assert.equal(state.game.players.w.name,'Two')
 })
+
+test('Full is opt-in and a failed download can be retried with Lite offline',async()=>{
+  const {state,get,action,env,importText}=start()
+  assert.equal(state.full,false)
+  let calls=0
+  env.AbortSignal=AbortSignal
+  env.fetch=async()=>{ calls++;throw Error('offline') }
+  action('settings')
+  get('engine').value='full'
+  get('depth').value='8'
+  action('save')
+  assert.equal(calls,0)
+  assert.equal(state.full,false)
+  importText('1. e4 e5 *')
+  await delay(20)
+  assert.equal(calls,1)
+  assert.match(state.error,/select Lite/)
+  action('settings')
+  get('engine').value='lite'
+  action('reanalyze')
+  await finish(state)
+  assert.equal(state.full,false)
+  assert.equal(calls,1)
+})
+
+test('Full evaluates mate and survives reopening a review',{skip:!process.env.TEMPO_FULL_WASM},async()=>{
+  const {state,env,importText,action,get}=start({engine:'full',depth:8})
+  env.AbortSignal=AbortSignal
+  env.fetch=async(url,options)=>{
+    assert.match(url,/stockfish-19-single.wasm$/)
+    const local=URL.createObjectURL(new Blob([readFileSync(process.env.TEMPO_FULL_WASM)]))
+    try {return await fetch(local,options)} finally {URL.revokeObjectURL(local)}
+  }
+  importText('1. f3 e5 2. g4 Qh4# 0-1')
+  await finish(state)
+  assert.equal(state.scores[3][0].mate,-1)
+  action('demo')
+  assert.equal(state.full,false)
+  action('open',0)
+  assert.equal(state.full,true)
+  assert.match(get('engineStatus').innerHTML,/Stockfish 19 Full/)
+})

@@ -6,7 +6,7 @@ let archiveController, choices=[], recent=keep('history',[]), screen=''
 let importer = {text:'', username:keep('lastUser',''), month:'', games:[], months:[]}
 function remember() {
   const {game,scores,depth,current,flips} = state
-  const entry={pgn:game.pgn,white:game.players.w.name,black:game.players.b.name,opening:game.opening,result:game.result,ply:current,flips,cached:{scores,depth,fallback:state.fallback}}
+  const entry={pgn:game.pgn,white:game.players.w.name,black:game.players.b.name,opening:game.opening,result:game.result,ply:current,flips,cached:{scores,depth,full:state.full,fallback:state.fallback}}
   recent=[entry,...recent.filter(x=>x.pgn!==entry.pgn)].slice(0,20)
   if(!save('history',recent)) notice('Browser storage is full. This review is available in this tab.')
 }
@@ -132,8 +132,11 @@ function library() {
 function settings() {
   const options=[[8,'Quick · Depth 8'],[11,'Balanced · Depth 11'],[15,'Deep · Depth 15'],[18,'Thorough · Depth 18']]
   const check=(key,label)=>'<label class="switch">'+label+'<input type="checkbox" id="'+key+'" '+(prefs[key==='soundEnabled'?'sound':key]?'checked':'')+'></label>'
-  modal('Settings','<label for="depth">Analysis depth</label><select id="depth">'+options.map(([v,n])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
-    '<p class="help">Stockfish 19 Lite runs on one CPU thread. Deeper searches take longer and can change move grades.</p>'+
+  modal('Settings','<label for="engine">Review engine</label><select id="engine">'+
+    '<option value="lite">Stockfish 19 Lite (default)</option><option value="full" '+(prefs.engine==='full'?'selected':'')+'>Stockfish 19 Full</option></select>'+
+    '<p class="help">Lite works offline. Full downloads 99 MB from UNPKG and needs more memory. Both analyze locally.</p>'+
+    '<label for="depth">Analysis depth</label><select id="depth">'+options.map(([v,n])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
+    '<p class="help">Both use one CPU thread. Deeper searches take longer and can change move grades.</p>'+
     '<label for="theme">Board color</label><select id="theme">'+['walnut','sage','slate'].map(t=>'<option value="'+t+'" '+(prefs.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select>'+
     '<label for="boardArrow">Board arrow</label><select id="boardArrow">'+
     [['move','Best move · turn just played'],['reply','Best reply · side to move'],['off','Off']].map(([v,n])=>'<option value="'+v+'" '+((prefs.showArrows?prefs.arrowMode:'off')===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
@@ -173,6 +176,7 @@ function dialogAction(act,id) {
     case 'details':return details()
     case 'options':return options()
     case 'save':case 'reanalyze':
+      prefs.engine=$('engine').value==='full'?'full':'lite'
       prefs.depth=Number($('depth').value)
       prefs.theme=$('theme').value
       const arrow=$('boardArrow').value
@@ -182,12 +186,12 @@ function dialogAction(act,id) {
       prefs.sound=$('soundEnabled').checked
       showSettings()
       $('modal').close()
-      if (act==='save') {render();return notice('Settings saved. Depth applies to new reviews.')}
+      if (act==='save') {render();return notice('Settings saved. Engine and depth apply to new reviews.')}
       return action('retry')
     case 'retry':return loadGame(state.game.pgn,{reanalyze:true,ply:state.current,flips:state.flips})
     case 'download':{
       const a=document.createElement('a')
-      a.href=URL.createObjectURL(new Blob([state.done?annotated(state.game,state.scores,state.reviews,explain):state.game.pgn],{type:'application/x-chess-pgn'}))
+      a.href=URL.createObjectURL(new Blob([state.done?annotated(state.game,state.scores,state.reviews,explain,state.full):state.game.pgn],{type:'application/x-chess-pgn'}))
       a.download='Tempo-review.pgn'
       a.click()
       setTimeout(()=>URL.revokeObjectURL(a.href),3000)
@@ -199,6 +203,6 @@ function dialogAction(act,id) {
       if(!navigator.clipboard)return problem(fen)
       return navigator.clipboard.writeText(fen).then(()=>{$('modal').close();notice('FEN copied')}).catch(()=>problem(fen))
     }
-    case 'licenses':return modal('About Tempo','<p>Independent chess analysis for completed games. The engine and explanations run locally. <a href="https://github.com/MasoudKarimi4/Tempo" target="_blank" rel="noreferrer">Tempo source code</a></p><p><a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.1" target="_blank" rel="noreferrer">Stockfish.js 19.0.1 source</a> · GPL v3. Rules by chess.js 1.4.0. Pieces by Cburnett via Lichess, GPL. Openings from lichess-org/chess-openings, CC0. Manrope by the Manrope Project Authors, OFL. Board sounds by <a href="https://github.com/chessvault-app/chess-sounds-gen" target="_blank" rel="noreferrer">chessvault-app</a>, GPL v3 or later.</p><details><summary>License texts</summary><pre>'+html(DATA.licenses)+'</pre></details>','licenses')
+    case 'licenses':return modal('About Tempo','<p>Independent chess analysis for completed games. The engine and explanations run locally. <a href="https://github.com/MasoudKarimi4/Tempo" target="_blank" rel="noreferrer">Tempo source code</a></p><p><a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.1" target="_blank" rel="noreferrer">Stockfish.js Lite 19.0.1 source</a> · <a href="https://github.com/nmrugg/stockfish.js/tree/v19.0.2" target="_blank" rel="noreferrer">Full 19.0.2 source</a> · GPL v3. Rules by chess.js 1.4.0. Pieces by Cburnett via Lichess, GPL. Openings from lichess-org/chess-openings, CC0. Manrope by the Manrope Project Authors, OFL. Board sounds by <a href="https://github.com/chessvault-app/chess-sounds-gen" target="_blank" rel="noreferrer">chessvault-app</a>, GPL v3 or later.</p><details><summary>License texts</summary><pre>'+html(DATA.licenses)+'</pre></details>','licenses')
   }
 }
