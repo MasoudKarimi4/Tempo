@@ -4,10 +4,11 @@
 
 **Next up · Retry from Key moments.** A player should be able to revisit a mistake, try a better move and see why it works without losing their place in the review.
 
-Tempo is at **v1.7**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
+Tempo is at **v1.7.1**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
 
-## Available in v1.7
+## Available in v1.7.1
 
+- [x] Choose Stockfish 19 Full for reviews and variations. Stockfish 19 Lite remains the offline default.
 - [x] Import PGN files, pasted moves and completed Chess.com games. Remember the last username.
 - [x] Review with local Stockfish, move grades, badges, explanations, engine lines and extra checks for selected Great and Brilliant candidates.
 - [x] Animate moves, show clock data when available, flip the board and toggle best-move or best-reply arrows.

@@ -131,7 +131,7 @@ Personal puzzle history can include positions and player names. Clearing site da
 
 ## Development
 
-The [roadmap](ROADMAP.md) separates the v1.7 feature set from proposed releases. Next up is **Retry from Key moments**, so you can replay a mistake before seeing the engine’s answer.
+The [roadmap](ROADMAP.md) separates the v1.7.1 feature set from proposed releases. Next up is **Retry from Key moments**, so you can replay a mistake before seeing the engine’s answer.
 
 ## Run, build and test the source
 
