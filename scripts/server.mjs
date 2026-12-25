@@ -1,13 +1,14 @@
 // Optional loopback server for browsers with local-file restrictions.
 // Only two public, read-only Chess.com archive routes are permitted.
 import {createServer} from 'node:http'
-import {readFileSync} from 'node:fs'
+import {createReadStream, existsSync, readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 const app = new URL('../Tempo.html',import.meta.url)
+const fullEngine = new URL('../vendor/stockfish-19-single.wasm',import.meta.url)
 const origin = 'http://127.0.0.1:4391'
 const allowed = /^\/pub\/player\/[a-zA-Z0-9_-]{2,30}\/games\/(?:archives|20\d{2}\/(?:0[1-9]|1[0-2]))$/
 let pending=Promise.resolve()
-export async function handle(req,res,lookup=fetch) {
+export async function handle(req,res,lookup=fetch,engineFile=fullEngine) {
   const send=(status,body,mime='text/plain')=>{
     res.writeHead(status,{'Content-Type':mime+'; charset=utf-8','Cache-Control':'no-store',
       'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer'})
@@ -17,8 +18,20 @@ export async function handle(req,res,lookup=fetch) {
   if(req.headers.host!=='127.0.0.1:4391' || req.headers.origin && req.headers.origin!==origin) return send(403,'Local use only')
   if(req.url==='/' || req.url==='/Tempo.html') {
     try {
-      return send(200,readFileSync(app,'utf8').replace('<html lang="en">','<html lang="en" data-archive="local">'),'text/html')
+      const local = existsSync(engineFile) ? ' data-full="local"' : ''
+      return send(200,readFileSync(app,'utf8').replace('<html lang="en">','<html lang="en" data-archive="local"'+local+'>'),'text/html')
     } catch {return send(500,'Run node scripts/build.mjs first.')}
+  }
+  if(req.url==='/stockfish-19-single.wasm') {
+    const stream=createReadStream(engineFile)
+    stream.once('error',()=>res.headersSent ? res.destroy() : send(404,'Full engine unavailable'))
+    res.once('close',()=>stream.destroy())
+    stream.once('open',()=>{
+      res.writeHead(200,{'Content-Type':'application/wasm','Cache-Control':'no-store',
+        'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'})
+      stream.pipe(res)
+    })
+    return
   }
   if(!allowed.test(req.url))return send(404,'Unknown route')
   const request=async()=>{

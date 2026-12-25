@@ -4,10 +4,14 @@
 
 **Next up · Retry from Key moments.** A player should be able to revisit a mistake, try a better move and see why it works without losing their place in the review.
 
-Tempo is at **v1.7.1**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
+Tempo is at **v1.8.1**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
 
-## Available in v1.7.1
+## Available in v1.8.1
 
+- [x] Animate the opponent’s setup move when a puzzle opens. Respect the animation setting and reduced motion preference.
+- [x] Keep a missed move on the board with red squares and a white ×. **Retry** restores the position just before the mistake.
+- [x] Save the first miss immediately. Track first-try solves, assisted solves and retries separately. Keep the miss count after a successful retry.
+- [x] Show Stockfish Full download progress, verify the engine before use and offer Lite for the current game after a failed load. Support an optional local Full engine.
 - [x] Choose Stockfish 19 Full for reviews and variations. Stockfish 19 Lite remains the offline default.
 - [x] Import PGN files, pasted moves and completed Chess.com games. Remember the last username.
 - [x] Review with local Stockfish, move grades, badges, explanations, engine lines and extra checks for selected Great and Brilliant candidates.
@@ -18,7 +22,7 @@ Tempo is at **v1.7.1**. Later versions are proposed milestones. The order favors
 - [x] Practice 999 real-game puzzles with randomized draws, theme and rating filters, hints and a separate 20-attempt history.
 - [x] Generate one-move exercises from missed wins in completed reviews.
 
-## v1.8 · Retry mistakes
+## Next · Retry mistakes in game reviews
 
 - [ ] Add **Retry** to a single entry in **Key moments**. Rewind one move and hide the original move, next moves, grades, engine arrows, chart and evaluation.
 - [ ] Reuse puzzle hints and legal moves. Accept immediate mates and recheck close alternatives at the same depth before marking a miss.
@@ -28,7 +32,7 @@ Tempo is at **v1.7.1**. Later versions are proposed milestones. The order favors
 
 ## v1.9 · Puzzle practice
 
-- [ ] Add a **Practice mistakes** queue from the last 20 attempts. Separate first-try solves, assisted solves and retries.
+- [ ] Add a **Practice mistakes** queue from the last 20 attempts using the saved miss counts and outcomes.
 - [ ] Offer a five-puzzle session with a recap by theme. Allow an early finish and handle small filtered sets without immediate repeats.
 - [ ] Add a touch drawing mode with a visible exit and clear button so drawing never competes with normal piece movement.
 

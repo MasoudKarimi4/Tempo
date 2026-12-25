@@ -37,7 +37,8 @@ const js = [
   sources, 'init()'
 ].join(';\n').replace(/<\/script/gi,'<\\/script')
 const css = read('src/style.css').replace('FONT_BASE64',()=>read('vendor/Manrope.base64').trim())+'\n'+read('src/puzzles.css')
-const html = read('src/page.html').replace('/*STYLES*/',()=>css).replace('/*APP*/',()=>js)
+const {version}=JSON.parse(read('package.json'))
+const html = read('src/page.html').replace('{{VERSION}}',version).replace('/*STYLES*/',()=>css).replace('/*APP*/',()=>js)
 fs.writeFileSync('Tempo.html',html)
 fs.mkdirSync('docs',{recursive:true})
 fs.writeFileSync('docs/index.html',html)

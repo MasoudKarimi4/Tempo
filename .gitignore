@@ -9,3 +9,6 @@ Thumbs.db
 *.dat
 *.pgn
 !data/century.pgn
+
+# Optional Stockfish Full for the loopback server
+/vendor/stockfish-19-single.wasm

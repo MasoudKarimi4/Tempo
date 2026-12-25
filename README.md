@@ -6,6 +6,15 @@
 
 Review a finished game, try the move you wish you’d played, then practice missed wins from your own games. Stockfish 19 Lite runs in your browser. No account or API key is required.
 
+## What's new in v1.8.1
+
+- **Watch the setup move.** Each puzzle opens with the opponent’s move animated on the board. You can turn off animations in Settings.
+- **Retry a missed move.** Red squares and a white × mark the mistake. Choose **Retry** beside the board to take back that move and keep the rest of your line.
+- **Track first tries.** Tempo saves a miss immediately. Finishing on a retry keeps the miss count and records **Solved on retry** separately from first-try and assisted solves.
+- **Follow Stockfish 19 Full as it loads.** Check download progress, retry an interrupted load or switch to Lite for one game. The [local server](#run-build-and-test-the-source) can use a verified copy of Full offline.
+
+## Quick start
+
 | What you want to do | Where to start |
 | --- | --- |
 | Find the turning point | Open **Analysis → Key moments** and compare the played move with **Best move**. |
@@ -14,7 +23,7 @@ Review a finished game, try the move you wish you’d played, then practice miss
 | Practice your own missed wins | Finish a review, then choose **Puzzles → From my games**. |
 | Revisit a game | Open **My games** for the last 20 completed reviews in this browser. |
 
-**Offline use.** Save [Tempo.html](Tempo.html) using GitHub’s **Download raw file** button and open it in a current desktop browser. The engine, board and puzzle collection are bundled together. Chess.com archive searches need an internet connection. If your browser restricts local files, [run the local server](#run-build-and-test-the-source).
+**Offline use.** Save [Tempo.html](Tempo.html) using GitHub’s **Download raw file** button and open it in a current desktop browser. Stockfish 19 Lite, the board and the puzzle collection are bundled together. Chess.com archive searches need an internet connection. If your browser restricts local files, [run the local server](#run-build-and-test-the-source).
 
 ## First review
 
@@ -46,10 +55,12 @@ Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when
 
 **Start with a mixed set.** Leave **Mixed themes** selected to practice spotting the tactic yourself. For a focused session, pick a theme such as Fork, Sacrifice, Mate in 2, Quiet move or Defense. Filter by puzzle rating (under 1000, 1000–1399, 1400–1799 or 1800+). Changing a filter starts a new puzzle.
 
-1. Look at the highlighted opponent move. The board faces your side. Drag a piece or tap its starting square and destination.
-2. Tempo plays the defense automatically. Keep finding moves until the line ends. After a legal miss, Stockfish suggests how the opponent could respond.
+1. Watch the opponent's move. The board faces your side. With animations disabled or reduced motion enabled, the position appears immediately with the move highlighted.
+2. Drag a piece or tap its starting square and destination. Tempo plays the defense automatically. If you miss, both squares turn red and a white × marks your move. Stockfish suggests a reply. Choose **Retry** to take back just the missed move.
 3. Use **Hint** to identify the piece or **More help** to see its move. **Solution** reveals the continuation. Select a move in the finished line to inspect it.
-4. Choose **Retry** or **Next puzzle**. **History** keeps the last 20 attempts separately from your game reviews, including assisted solves, reveals and skips. Random selection avoids recent positions when possible and brings back older ones first in small sets.
+4. After finishing, choose **Retry** to replay from the start or **Next puzzle** to move on. Random selection avoids recent positions when possible and brings back older ones first in small sets.
+
+**History** keeps the last 20 attempts in this browser, separately from your game reviews. A miss is saved immediately. Finishing after one or more retries updates the same entry to **Solved on retry** and keeps the miss count. Only unassisted first-try solves count toward your streak. Replaying a puzzle from History leaves the original result intact.
 
 The bundled puzzles follow their published solutions. Tempo also accepts other immediate checkmates. An equally strong non-mating continuation may still be marked as a miss.
 
@@ -119,7 +130,9 @@ The explanations use legal moves, attacks, pins, possible recaptures and the eng
 
 ### Compatibility mode
 
-**Optional Stockfish 19 Full.** Choose **Settings → Review engine → Stockfish 19 Full → Save & reanalyze** for the larger neural network. Save settings alone applies to future reviews. Full requires a worker and downloads about 99 MB from UNPKG on first use, verified against a pinned hash. The download contains no game data. Variations use the reviewed game's engine. Saved reviews and the sample keep their original scores until reanalyzed. Puzzle checks use Lite. Switch back to Lite for offline use or low-memory devices.
+**Optional Stockfish 19 Full.** Choose **Settings → Review engine → Stockfish 19 Full → Save & reanalyze** for the larger neural network. **Save for later** keeps the current review. Full needs a browser worker. The hosted page and standalone file download about 99 MB from UNPKG on first use. The download contains no game data. Tempo checks the file against a pinned SHA-256 hash before starting the engine.
+
+The engine status shows download progress, verification and the number of positions analyzed. If the connection stalls, choose **Try again** or **Use Lite for this game**. The second option keeps Full as your preference for later games. Variations use the reviewed game's engine. Saved reviews and the sample keep their original scores until reanalyzed. Puzzle checks use Lite. Lite works offline on low-memory devices.
 
 Lite loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
 
@@ -131,14 +144,15 @@ Personal puzzle history can include positions and player names. Clearing site da
 
 ## Development
 
-The [roadmap](ROADMAP.md) separates the v1.7.1 feature set from proposed releases. Next up is **Retry from Key moments**, so you can replay a mistake before seeing the engine’s answer.
+The [roadmap](ROADMAP.md) lists the features in v1.8.1 and proposed releases. Next up is **Retry from Key moments** in game reviews, so you can replay a mistake from your own game before seeing the engine’s answer.
 
 ## Run, build and test the source
 
 Node.js 20 or newer is sufficient. The package has no install step. Run these commands inside the extracted project folder.
 
 - `npm start` serves the app at [http://127.0.0.1:4391](http://127.0.0.1:4391) with a loopback-only relay for the two public archive endpoints. Stop with Ctrl+C. This mode uses a separate browser storage origin from the downloaded file.
-- `npm test` rebuilds Tempo.html and runs the Node tests. The distribution tests run the bundled browser engine code with an in-memory DOM adapter and mock archive data. They do not test visual layout or live external service availability.
+- For offline Full reviews with `npm start`, save [the pinned Stockfish 19 Full engine](https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-single.wasm) as `vendor/stockfish-19-single.wasm` and reload the page. Settings will show “Full is available locally.” Tempo checks the file before use and tries UNPKG if the local file is missing or invalid. Git ignores this optional file.
+- `npm test` rebuilds Tempo.html and runs the Node tests. The distribution tests run the bundled browser engine code with an in-memory DOM adapter and mock archive data. The Full engine test uses the optional local file or the file specified by `TEMPO_FULL_WASM`. It skips when neither is available. The tests do not check visual layout or live external service availability.
 - `npm run build` regenerates the standalone HTML and the static hosting output in `docs/index.html`. GitHub Pages uses the `/docs` directory on `main`. Commit the rebuilt files with each update. No server, secrets or environment variables are needed for static hosting.
 - `npm run refresh-data` optionally recalculates the opening index and example analysis. Run the build afterwards. This is slower than building from the supplied data.
 

@@ -42,10 +42,10 @@ function loadGame(pgn, options={}) {
   const isDemo = game.pgn === DATA.sample
   const result = options.cached || (isDemo && !options.reanalyze ? DATA.analysis : null)
   const scores = result?.scores || []
-  Object.assign(state,{game, isDemo, scores, full:result ? !!result.full : prefs.engine==='full', depth:result?.depth || prefs.depth,
+  Object.assign(state,{game, isDemo, scores, full:result ? !!result.full : (options.engine??prefs.engine)==='full', depth:result?.depth || prefs.depth,
     current:Math.min(game.moves.length,options.ply ?? (isDemo?34:1)), flips:options.flips??false,
     reviews:classify(game,scores), tab:'moves',line:null, engine:null, error:'', done:!!result,
-    starting:!result, verifying:false, fallback:!!result?.fallback})
+    starting:!result, fullProgress:null, verifying:false, fallback:!!result?.fallback})
   if ($('modal').open) $('modal').close()
   $('meta').innerHTML = icon('book',16)+'<span title="'+html(game.opening)+'">'+html(game.opening)+'</span>'+
       (game.result!=='*'?'<b>·</b><strong>'+html(game.result.replace(/-/g,'–'))+'</strong>':'')
@@ -61,10 +61,19 @@ async function analyze() {
     let last = 0
     for (const transport of [browserWorker,inPageEngine]) {
       try {
-        const binary=full ? await fullBytes() : DATA.binary
+        const binary=full ? await fullBytes(percent=>{
+          if(state.game!==game) return
+          state.fullProgress=percent
+          engineStatus()
+        }) : DATA.binary
         if(state.game!==game) return
         active = createEngine(transport(binary))
         state.engine = active
+        if(full) {
+          state.fullProgress=null
+          graph()
+          drawCoach()
+        }
         await active.ready()
         if(state.game!==game) return
         state.starting=false
@@ -148,14 +157,16 @@ function indexSquare(square) {
 // Only animate a single legal step. A jump, flip or switch between unrelated
 // lines must never imply that a piece travelled across several positions.
 let painted
+function canAnimate(){
+  return prefs.animations && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+}
 function animateStep(previous, current) {
-  if (!prefs.animations || !previous || previous.game!==current.game || previous.flips!==current.flips ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  if (!canAnimate() || !previous || previous.game!==current.game || previous.flips!==current.flips) return
   const reverse = previous.last?.before === current.fen
   const m = reverse ? previous.last : current.last
   if (!m || (!reverse && previous.fen!==m.before)) return
   const square = s=>$('board').querySelector('[data-square="'+s+'"]')
-  const duration=185
+  const duration=training.active && !previous.last ? 340 : 185
   function slide(a,b,promotion=false) {
     const from=indexSquare(reverse?b:a), to=indexSquare(reverse?a:b)
     const dest=square(reverse?a:b)
@@ -219,8 +230,9 @@ function arrowShape(move,manual=false) {
 function drawBoard(animate=false) {
   const puzzle=training.active && training.current
   const {game, current:i, flips, line, reviews, scores} = puzzle || state
-  const pos = line?.step ? {fen:line.moves[line.step-1].after} : game.positions[line?.base??i]
-  const last = line ? line.moves[line.step-1] : game.moves[i-1]
+  const miss=puzzle?.miss
+  const pos = miss ? {fen:miss.after} : line?.step ? {fen:line.moves[line.step-1].after} : game.positions[line?.base??i]
+  const last = miss || (line ? line.moves[line.step-1] : game.moves[i-1])
   const newPosition=painted?.game!==game || painted.fen!==pos.fen || painted.last!==last
   if(newPosition) resetMarks()
   const board = new Chess(pos.fen)
@@ -233,7 +245,7 @@ function drawBoard(animate=false) {
   const practice = line?.manual
   const ply = practice ? line.base+line.step : i
   const label = practice ? (line.step ? line.reviews[ply]?.label : null) : !line && reviews[i]?.label
-  const end = puzzle && (puzzle.result || puzzle.waiting) ? 'Locked' : practice ? line.game.positions[ply].end : line?.step ? positionEnd(board) : pos.end
+  const end = puzzle && (puzzle.result || puzzle.waiting || miss) ? 'Locked' : practice ? line.game.positions[ply].end : line?.step ? positionEnd(board) : pos.end
   const isCheck = board.inCheck()
   let squares = ''
   for(let k=0;k<64;k++){
@@ -241,10 +253,12 @@ function drawBoard(animate=false) {
     const changed = last && (sq===last.to || sq===last.from)
     const checked = isCheck && p?.type==='k' && p.color===board.turn()
     const dark = (Math.floor(k/8)+k%8)%2
-    squares += '<div data-square="'+sq+'" class="sq '+(dark?'brown':'cream')+(changed?' moved':'')+(checked?' checked':'')+(!end && p?.color===board.turn()?' playable':'')+'">'+
+    const marker='marker'+(k<8?' low':'')+(k%8===7?' inset':'')
+    squares += '<div data-square="'+sq+'" class="sq '+(dark?'brown':'cream')+(changed?(miss?' wrong':' moved'):'')+(checked?' checked':'')+(!end && p?.color===board.turn()?' playable':'')+'">'+
       (prefs.coords && k%8===0?'<small>'+rank+'</small>':'')+(prefs.coords && k>=56?'<small class="file">'+file+'</small>':'')+
       (p?pieceImg(p.color,p.type):'')+
-      (label && last?.to===sq ? badge(label,'marker'+(k<8?' low':'')+(k%8===7?' inset':'')):'')+'</div>'
+      (miss?.to===sq ? '<span class="badge pzCross '+marker+'" aria-label="Incorrect">'+icon('cross',22)+'</span>':
+        label && last?.to===sq ? badge(label,marker):'')+'</div>'
   }
   const {kind,move:candidate} = practice
     ? line.step ? boardArrow({game:line.game,scores:line.scores,current:ply}) : {kind:'line',move:line.moves[0]?.lan}
@@ -275,7 +289,7 @@ function drawBoard(animate=false) {
   }
   painted=frame
   if(puzzle) {
-    target.setAttribute('aria-label','Puzzle. '+side(board.turn())+' to move. '+(last?prefix(last)+last.san:''))
+    target.setAttribute('aria-label',miss?'Incorrect move, '+miss.san+'. Choose Retry to try again.':'Puzzle. '+side(board.turn())+' to move. '+(last?prefix(last)+last.san:''))
     return
   }
   $('coach').dataset.arrow=hint ? kind : ''
@@ -302,15 +316,25 @@ function drawBoard(animate=false) {
   arrowButton.title=arrowLabel+' arrow (A)'
 }
 
-function graph() {
-  const {game,scores,current,depth,error,done} = state
+function engineStatus() {
+  const {game,scores,depth,error,done} = state
   const num = scores.filter(Boolean).length, total=game.positions.length
-  const mode=state.fallback?'Compatibility':state.full?'Stockfish 19 Full':'Stockfish 19'
-  const stage=state.verifying?'Checking moves…':state.starting?(state.fallback?'Starting fallback…':'Starting engine…'):(state.fallback?'Compatibility ':'Analyzing ')+num+'/'+total
+  const mode=state.fallback?'Compatibility':state.full?'Stockfish 19 Full':'Stockfish 19 Lite'
+  const loading=state.starting && state.full && !state.engine
+  const stage=state.verifying?'Checking moves…':
+    loading ? (state.fullProgress===100?'Verifying Full…':'Loading Full'+(state.fullProgress===null?'…':' '+state.fullProgress+'%')) :
+    state.starting?(state.fallback?'Starting fallback…':'Starting engine…'):
+    (state.fallback?'Compatibility ':state.full?'Full · ':'Analyzing ')+num+'/'+total
   $('engineStatus').innerHTML = '<i class="dot '+(error?'failed':done?'':'loading')+'"></i>'+(error?'Retry analysis':done?mode+' <b>·</b> '+(state.fallback?'Up to depth ':'Depth ')+depth:stage)
   $('engineStatus').dataset.act=error?'retry':'settings'
   $('engineStatus').title=state.fallback?'Stockfish 19 Lite running directly in this tab, up to 750 ms per position':'Analysis settings'
-  $('progress').innerHTML = !done && !error ? '<div style="width:'+100*num/total+'%"></div>':''
+  $('progress').innerHTML = !done && !error ? '<div style="width:'+(loading ? state.fullProgress??0 : 100*num/total)+'%"></div>':''
+}
+
+function graph() {
+  engineStatus()
+  const {game,scores,current} = state
+  const total=game.positions.length
   const last = total-1, X=i=>100*i/last, Y=score=>50-44*Math.min(1,Math.max(-1,score/500))
   let paths='', segment=[]
   function finish(){
@@ -369,7 +393,8 @@ function drawCoach() {
     return
   }
   if(error) {
-    $('coach').innerHTML='<h2>Analysis paused</h2><p>'+html(error)+'</p><button class="primary" data-act="retry">Try again</button>'
+    $('coach').innerHTML='<h2>Analysis paused</h2><p>'+html(error)+'</p><div class="suggestions"><button data-act="retry">Try again</button>'+
+      (state.full?'<button data-act="retryLite">Use Lite for this game</button>':'')+'</div>'
     return
   }
   const label = review?.label
@@ -377,7 +402,7 @@ function drawCoach() {
   const suggest=score && !pos.end && variation(pos,score,1)[0]
   const diff = review && !review.best && before?.pv.length
   const title = m ? '<strong>'+prefix(m)+m.san+'</strong>' : '<strong>Starting position</strong>'
-  const expl = state.starting ? (state.fallback?'The background worker did not respond. Starting Stockfish directly in this tab…':state.full?'Loading Stockfish 19 Full (99 MB)…':'Loading the built-in Stockfish engine…') : explain(game,scores,reviews,i)
+  const expl = state.starting ? (state.fallback?'The background worker did not respond. Starting Stockfish directly in this tab…':state.full?(state.engine?'Starting Stockfish 19 Full…':'Loading Stockfish 19 Full (99 MB)…'):'Loading the built-in Stockfish engine…') : explain(game,scores,reviews,i)
   const compare = diff ? variation(game.positions[i-1],before,1)[0] : null
   $('coach').innerHTML='<div class="spread"><h2>'+(label?badge(label,'featured'):'')+title+
     (label?'<span style="color:'+grades[label][1]+'">'+label+'</span>':'')+'</h2>'+

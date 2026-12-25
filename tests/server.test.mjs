@@ -23,3 +23,14 @@ test('local server rejects other resources, methods and hosts',async()=>{
   assert.equal((await check('/',{headers:{host:'example.com'}})).status,403)
   assert.equal((await check('/',{headers:{host,origin:'https://example.com'}})).status,403)
 })
+
+test('local server only advertises the optional Full engine when installed',async()=>{
+  const req={method:'GET',headers:{host},url:'/'}
+  const res={writeHead(){},end(body){this.body=body}}
+  await handle(req,res,undefined,new URL('./missing.wasm',import.meta.url))
+  assert.doesNotMatch(res.body,/data-full="local"/)
+  await handle(req,res,undefined,new URL(import.meta.url))
+  assert.match(res.body,/data-full="local"/)
+  assert.equal((await check('/stockfish-19-single.wasm',{headers:{host,origin:'https://example.com'}})).status,403)
+  assert.equal((await check('/vendor/stockfish-19-single.wasm')).status,404)
+})

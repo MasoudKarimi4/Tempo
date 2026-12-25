@@ -1,3 +1,4 @@
+import {localFull} from './engine.mjs'
 import {annotated, readGame, splitGames, prefix, formatScore, tag, side} from './game.mjs'
 import {icon} from './icons.mjs'
 import {explain} from './review.mjs'
@@ -134,7 +135,8 @@ function settings() {
   const check=(key,label)=>'<label class="switch">'+label+'<input type="checkbox" id="'+key+'" '+(prefs[key==='soundEnabled'?'sound':key]?'checked':'')+'></label>'
   modal('Settings','<label for="engine">Review engine</label><select id="engine">'+
     '<option value="lite">Stockfish 19 Lite (default)</option><option value="full" '+(prefs.engine==='full'?'selected':'')+'>Stockfish 19 Full</option></select>'+
-    '<p class="help">Lite works offline. Full downloads 99 MB from UNPKG and needs more memory. Both analyze locally.</p>'+
+    '<p class="help">'+(localFull()?'Full is available locally.':'Full downloads 99 MB from UNPKG. Lite works offline.')+
+    (training.active?' Puzzles always use Lite.':' Choose Save &amp; reanalyze to change engines for this game.')+'</p>'+
     '<label for="depth">Analysis depth</label><select id="depth">'+options.map(([v,n])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
     '<p class="help">Both use one CPU thread. Deeper searches take longer and can change move grades.</p>'+
     '<label for="theme">Board color</label><select id="theme">'+['walnut','sage','slate'].map(t=>'<option value="'+t+'" '+(prefs.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select>'+
@@ -142,7 +144,7 @@ function settings() {
     [['move','Best move · turn just played'],['reply','Best reply · side to move'],['off','Off']].map(([v,n])=>'<option value="'+v+'" '+((prefs.showArrows?prefs.arrowMode:'off')===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
     '<p class="help">Green shows the recommended move for the turn you just reviewed. Blue shows the best reply. In a line, the arrow follows the next step.</p>'+
     check('coords','Board coordinates')+check('animations','Animate pieces')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
-    '<div class="row buttons"><button class="outline" data-act="save">Save settings</button>'+(training.active?'':'<button class="primary" data-act="reanalyze">Save & reanalyze</button>')+'</div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
+    '<div class="row buttons"><button class="outline" data-act="save">'+(training.active?'Save settings':'Save for later')+'</button>'+(training.active?'':'<button class="primary" data-act="reanalyze">Save & reanalyze</button>')+'</div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
 }
 function details(){
   const {current:i,game,scores,reviews}=state
@@ -188,6 +190,7 @@ function dialogAction(act,id) {
       $('modal').close()
       if (act==='save') {render();return notice('Settings saved. Engine and depth apply to new reviews.')}
       return action('retry')
+    case 'retryLite':return loadGame(state.game.pgn,{engine:'lite',reanalyze:true,ply:state.current,flips:state.flips})
     case 'retry':return loadGame(state.game.pgn,{reanalyze:true,ply:state.current,flips:state.flips})
     case 'download':{
       const a=document.createElement('a')

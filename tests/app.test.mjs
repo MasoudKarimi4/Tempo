@@ -2,7 +2,7 @@
 // an in-memory DOM adapter. No network or browser installation is needed.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {setTimeout as delay} from 'node:timers/promises'
 const page=readFileSync('Tempo.html','utf8')
@@ -151,6 +151,88 @@ test('puzzle pack contains distinct playable positions and complete legal soluti
   }
   assert.equal(seen.size,999)
 })
+test('setup starts on the opponent turn and animates the first capture once',async()=>{
+  const app=start(),{puzzles,training,action,openPuzzle,env}=app
+  const {board,drag}=practiceBoard(app)
+  const calls=[]
+  action('puzzles')
+  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  const p=training.current
+  board.querySelector=selector=>({querySelector:()=>({
+    classList:{add(){}},animate(frames,opts){calls.push([selector,frames[0].transform,opts.duration])}
+  })})
+  assert.equal(p.current,0)
+  assert.doesNotMatch(board.innerHTML,/playable| moved/)
+  drag('e8','f7')
+  assert.equal(training.history.length,0)
+  await delay(450)
+  assert.equal(p.current,1)
+  assert.deepEqual(calls,[['[data-square="f7"]','translate(-12.5cqw,-12.5cqw)',340]])
+  assert.match(board.innerHTML,/data-square="f7" class="sq [^"]*moved/)
+  openPuzzle(p.row)
+  action('review')
+  const review=board.innerHTML
+  await delay(410)
+  assert.equal(board.innerHTML,review)
+  env.window.matchMedia=()=>({matches:true})
+  action('puzzles')
+  openPuzzle(p.row)
+  assert.equal(training.current.current,1)
+  assert.equal(calls.length,1)
+})
+test('a miss stays on the board, saves immediately, and Retry undoes only the wrong ply',async()=>{
+  const app=start({animations:false}),{puzzles,training,action,openPuzzle,get,env}=app
+  const {board,drag,tap}=practiceBoard(app)
+  action('puzzles')
+  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  const p=training.current
+  drag('e2','e6')
+  await delay(300)
+  const before=board.innerHTML
+  assert.equal(p.current,3)
+  tap('e6');tap('e3')
+  assert.equal(p.miss.lan,'e6e3')
+  assert.match(get('challenge').innerHTML,/Incorrect.*pzRetry/)
+  assert.match(board.innerHTML,/data-square="e3" class="sq [^"]*wrong"[^>]*>[^]*?pzCross/)
+  assert.equal(board.innerHTML.match(/ wrong"/g).length,2)
+  assert.doesNotMatch(board.innerHTML,/playable/)
+  assert.equal(training.history[0].result,'missed')
+  assert.equal(start({},env.localStorage).training.history[0].firstTry,false)
+  drag('f8','g8')
+  assert.equal(p.mistakes,1)
+  action('flip')
+  assert.match(board.innerHTML,/pzCross/)
+  action('flip')
+  action('pzRetry')
+  assert.equal(board.innerHTML,before)
+  assert.equal(p.current,3)
+  assert.equal(training.job,null)
+  drag('e6','e3')
+  action('pzRetry')
+  drag('e6','f7')
+  assert.equal(p.result,'retried')
+  assert.match(get('challenge').innerHTML,/Solved on retry/)
+  assert.match(get('puzzleStats').innerHTML,/0 of 1 solved first try/)
+  const saved=start({},env.localStorage).training.history
+  assert.equal(saved.length,1)
+  assert.equal(saved[0].result,'retried')
+  assert.equal(saved[0].mistakes,2)
+  assert.equal(saved[0].firstTry,false)
+})
+test('skipping a missed puzzle and replaying from history never erases the original miss',()=>{
+  const app=start({animations:false}),{action,openPuzzle,training,env}=app
+  const {drag}=practiceBoard(app)
+  action('puzzles')
+  openPuzzle(['test','6k1/8/5KQ1/8/8/8/8/7R b - - 0 1','g8f8 g6f7',0,'mate','example'])
+  drag('h1','h2')
+  action('pzNext')
+  assert.equal(training.history[0].result,'missed')
+  const restored=start({animations:false},env.localStorage)
+  restored.action('puzzles')
+  restored.action('pzRecent',0)
+  practiceBoard(restored).drag('h1','h8')
+  assert.deepEqual(Array.from(restored.training.history,h=>h.result),['retried','missed'])
+})
 test('mixed training hides analysis, auto-plays the defense, and restores the review',async()=>{
   const app=start({showArrows:true,animations:false}),{state,training,puzzles,openPuzzle,action,get}=app
   const {drag,board}=practiceBoard(app)
@@ -180,7 +262,7 @@ test('mixed training hides analysis, auto-plays the defense, and restores the re
   assert.equal(board.innerHTML,before)
 })
 test('hints, alternative mates, attempts, wrong moves and revealed solutions',async()=>{
-  const app=start(),{training,action,openPuzzle,get,puzzles}=app
+  const app=start({animations:false}),{training,action,openPuzzle,get,puzzles}=app
   const {drag,board}=practiceBoard(app)
   action('puzzles')
   openPuzzle(puzzles.find(r=>r[0]==='000hf'))
@@ -191,6 +273,7 @@ test('hints, alternative mates, attempts, wrong moves and revealed solutions',as
   const until=Date.now()+8000
   while(!training.current.feedback.includes('allows') && Date.now()<until)await delay(40)
   assert.match(training.current.feedback,/allows/)
+  action('pzRetry')
   action('pzHint')
   action('pzHint')
   assert.match(board.innerHTML,/data-move="e2e6"/)
@@ -236,7 +319,7 @@ test('theme and difficulty filters randomize outside the latest 20 attempts and 
   assert.equal(training.current.row[0],'01oGn')
 })
 test('personal training checks a missed mate with Stockfish and leaves saved games untouched',async()=>{
-  const app=start({depth:8}),{training,state,action,loadGame,env}=app
+  const app=start({depth:8,animations:false}),{training,state,action,loadGame,env}=app
   const {drag}=practiceBoard(app)
   loadGame('1.f3 e5 2.g4 a6 *')
   await finish(state)
@@ -686,12 +769,68 @@ test('Full is opt-in and a failed download can be retried with Lite offline',asy
   assert.equal(calls,1)
 })
 
-test('Full evaluates mate and survives reopening a review',{skip:!process.env.TEMPO_FULL_WASM},async()=>{
+test('Full rejects a truncated download and offers Lite just for this game',async()=>{
   const {state,env,importText,action,get}=start({engine:'full',depth:8})
-  env.AbortSignal=AbortSignal
+  env.crypto=globalThis.crypto
+  const requests=[]
+  env.document.documentElement.dataset.full='local'
+  env.fetch=async url=>{
+    requests.push(url)
+    return new Response(new Uint8Array([0,97,115,109]))
+  }
+  importText('1. e4 e5 *')
+  for(let i=0;!state.error && i<100;i++) await delay(10)
+  assert.match(state.error,/Incomplete download/)
+  assert.deepEqual(requests,['/stockfish-19-single.wasm','https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-single.wasm'])
+  assert.match(get('coach').innerHTML,/retryLite/)
+  action('flip')
+  const {current,flips,game}=state
+  action('retryLite')
+  await finish(state)
+  assert.equal(state.full,false)
+  assert.equal(state.game.pgn,game.pgn)
+  assert.equal(state.current,current)
+  assert.equal(state.flips,flips)
+  assert.equal(JSON.parse(env.localStorage.getItem('tempo:settings')).engine,'full')
+  assert.equal(requests.length,2)
+})
+
+test('Full can retry after a network failure and never starts on a bad checksum',async()=>{
+  const {state,env,importText,action}=start({engine:'full',depth:8})
+  env.crypto=globalThis.crypto
+  env.btoa=btoa
+  let requests=0
+  env.fetch=async()=>{
+    if(!requests++) return new Response('',{status:503})
+    return new Response(new ReadableStream({start(stream){
+      const chunk=new Uint8Array(1000000)
+      for(let i=0;i<99;i++) stream.enqueue(chunk)
+      stream.enqueue(chunk.subarray(0,169054))
+      stream.close()
+    }}))
+  }
+  importText('1. e4 e5 *')
+  await delay(20)
+  assert.match(state.error,/HTTP 503/)
+  action('retry')
+  for(let i=0;!state.error && i<300;i++) await delay(10)
+  assert.equal(requests,2)
+  assert.match(state.error,/Integrity check failed/)
+  assert.equal(state.engine,null)
+  assert.equal(state.fullProgress,100)
+})
+
+const fullFile=process.env.TEMPO_FULL_WASM || (existsSync('vendor/stockfish-19-single.wasm') && 'vendor/stockfish-19-single.wasm')
+test('Full evaluates mate and survives reopening a review',{skip:!fullFile},async()=>{
+  const {state,env,importText,action,get}=start({engine:'full',depth:8})
+  env.crypto=globalThis.crypto
+  env.btoa=btoa
+  env.document.documentElement.dataset.full='local'
+  let requests=0
   env.fetch=async(url,options)=>{
-    assert.match(url,/stockfish-19-single.wasm$/)
-    const local=URL.createObjectURL(new Blob([readFileSync(process.env.TEMPO_FULL_WASM)]))
+    requests++
+    assert.equal(url,'/stockfish-19-single.wasm')
+    const local=URL.createObjectURL(new Blob([readFileSync(fullFile)]))
     try {return await fetch(local,options)} finally {URL.revokeObjectURL(local)}
   }
   importText('1. f3 e5 2. g4 Qh4# 0-1')
@@ -702,4 +841,8 @@ test('Full evaluates mate and survives reopening a review',{skip:!process.env.TE
   action('open',0)
   assert.equal(state.full,true)
   assert.match(get('engineStatus').innerHTML,/Stockfish 19 Full/)
+  action('retry')
+  await finish(state)
+  assert.equal(state.scores[3][0].mate,-1)
+  assert.equal(requests,1)
 })

@@ -17,9 +17,23 @@
 .pzSymbol{display:grid;place-items:center;width:48px;aspect-ratio:1;border-radius:50%;background:#e6e5de;flex:none;color:#fff}
 .pzSymbol img{width:78%}
 .pzState.win .pzSymbol{background:#25815e}
-.pzState.miss .pzSymbol{background:#c45138}
 .pzState.win{background:color-mix(in srgb,#269663 13%,var(--card))}
-.pzState.miss{background:var(--tint)}
+.training{--miss:#ce3f34}
+.training .sq.wrong{box-shadow:inset 0 0 0 100px #d5322894}
+.training .pzCross{background:#e74737;width:5cqw;height:5cqw;border:0;right:-1.7cqw;top:-1.7cqw;pointer-events:none}
+.training .pzCross.low{top:.25cqw}
+.training .pzCross.inset{right:.25cqw}
+.pzCross svg{width:90%;height:90%}
+.pzCross path,.pzIncorrect path{stroke-width:4}
+.pzLast.wrong,.pzDots button.missed,.pzActions .pzRetry,.pzIncorrect h2{background:var(--miss);color:white}
+.pzIncorrect{background:color-mix(in srgb,var(--miss) 8%,var(--card));border-radius:12px;overflow:hidden;margin:16px 0}
+.pzIncorrect h2{justify-content:center;font-size:19px;padding:11px;gap:6px}
+.pzFeedback{padding:12px 15px;font-weight:600;overflow-wrap:anywhere}
+.pzActions .pzRetry{flex:1.6;min-width:100px}
+.pzActions .pzRetry:hover{background:#b53128}
+.pzDots button.retried{background:#a15d0e}
+.pzOutcome.missed{color:var(--miss)}
+.dark .pzOutcome.missed{color:#ff938b}
 .pzTags,.pzActions,.pzSource,.pzDots{display:flex;gap:8px}
 .pzTags,.pzLine{flex-wrap:wrap;margin-bottom:14px}
 .pzTags span{font-size:12px;padding:3px 8px;border-radius:6px;background:var(--wash);font-weight:650}

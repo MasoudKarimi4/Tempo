@@ -1,4 +1,5 @@
 const icons = {
+  retry:'<path stroke-width="2.5" d="M3 4v6h6M3.5 10a8.5 8.5 0 1 1 1.3 7"/>',
   puzzle:'<path d="M4 4h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 1 0-6Z"/>',
   bulb:'<path d="M9 17h6c0-4 4-4 4-9a7 7 0 1 0-14 0c0 5 4 5 4 9Zm1 4h4"/>',
   tick:'<path d="m5 12 5 5L20 6"/>',

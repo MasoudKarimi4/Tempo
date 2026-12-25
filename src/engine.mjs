@@ -33,7 +33,7 @@ export function createEngine(transport) {
       const searchLimit = /go depth (8|11)\b/.test(commands.at(-1)) ? 12000 : 60000
       timer = setTimeout(() => fail(new Error(starting ?
         'Stockfish did not finish starting. Check that WebAssembly is enabled in this browser.' :
-        'Position search stalled. Try Quick in Settings.')), starting ? 8000 : searchLimit)
+        'Position search stalled. Try Quick in Settings.')), starting ? (transport.full ? 30000 : 8000) : searchLimit)
       commands.forEach(transport.send)
     })
   }
@@ -96,6 +96,7 @@ export function browserWorker(binary) {
   try { worker = new Worker(jsUrl) }
   catch(err) { URL.revokeObjectURL(jsUrl);throw err }
   return {
+    full,
     send: cmd => worker.postMessage(cmd),
     receive(onLine, onError) {
       worker.onmessage = ({data}) => data?.error ? onError(new Error(data.error)) : onLine(data)
@@ -135,21 +136,75 @@ export function inPageEngine(binary) {
   }
 }
 
-// Share the verified download across reviews and variations in this tab.
-// Each worker gets its own transferable copy.
+// Stream the pinned release so a slow transfer is distinguishable from a
+// stalled worker. Never pass unverified bytes to WebAssembly.
+const fullSize=99169054
+const fullHash='mRvt4vJT67CP8B/MSCcPS5yOZrEtW9X41vUus+Ozp0A='
+const fullUrl='https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-single.wasm'
+const localFull=()=>document.documentElement.dataset.full==='local'
 let fullDownload
-export async function fullBytes() {
-  try {
-    fullDownload ??= fetch('https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-single.wasm',{
-      integrity:'sha256-mRvt4vJT67CP8B/MSCcPS5yOZrEtW9X41vUus+Ozp0A=',
-      credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)
-    }).then(response=>{
-      if(!response.ok) throw Error('Download failed')
-      return response.arrayBuffer()
-    })
-    return new Uint8Array(await fullDownload).slice()
-  } catch {
-    fullDownload=undefined
-    throw Error('Could not load Stockfish 19 Full. Check your connection or select Lite in Settings and reanalyze.')
+const fullListeners=new Set()
+async function readFull(url) {
+  const controller=new AbortController()
+  let timer
+  function resetTimeout() {
+    clearTimeout(timer)
+    timer=setTimeout(()=>controller.abort(),45000)
   }
+  resetTimeout()
+  try {
+    const subtle=globalThis.crypto?.subtle
+    const response=await fetch(url,{
+      // Browsers buffer the entire body with fetch integrity. Keep it as
+      // the verification path where Web Crypto isn't available.
+      ...(!subtle && {integrity:'sha256-'+fullHash}),
+      credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal
+    })
+    if(!response.ok) throw Error('HTTP '+response.status)
+    if(!subtle) return new Uint8Array(await response.arrayBuffer())
+    const reader=response.body.getReader()
+    const bytes=new Uint8Array(fullSize)
+    let offset=0, last=-1
+    while(true) {
+      const {value,done}=await reader.read()
+      if(done) break
+      resetTimeout()
+      if(offset+value.length>fullSize) throw Error('Unexpected file size')
+      bytes.set(value,offset)
+      offset+=value.length
+      const percent=Math.floor(offset*100/fullSize)
+      if(percent!==last) {
+        last=percent
+        for(const report of fullListeners) report(percent)
+      }
+    }
+    if(offset!==fullSize) throw Error('Incomplete download')
+    const digest=await subtle.digest('SHA-256',bytes)
+    if(btoa(String.fromCharCode(...new Uint8Array(digest)))!==fullHash) throw Error('Integrity check failed')
+    return bytes
+  } catch(err) {
+    if(controller.signal.aborted) throw Error('No data received for 45 seconds')
+    controller.abort()
+    throw err
+  } finally {clearTimeout(timer)}
+}
+
+async function loadFull() {
+  if(localFull()) {
+    try {return await readFull('/stockfish-19-single.wasm')}
+    catch { /* Missing or outdated local file. Try the pinned release. */ }
+  }
+  return readFull(fullUrl)
+}
+
+// Share one verified buffer across reviews and variations. Only transfer copies.
+export async function fullBytes(report) {
+  if(report) fullListeners.add(report)
+  try {
+    fullDownload ??= loadFull().catch(err=>{
+      fullDownload=undefined
+      throw Error('Could not load Stockfish 19 Full ('+err.message+'). Try again or select Lite.')
+    })
+    return (await fullDownload).slice()
+  } finally {fullListeners.delete(report)}
 }
