@@ -40,7 +40,7 @@ function start(settings,existing) {
   const document={getElementById:get, querySelector:get, querySelectorAll:()=>[],addEventListener(k,cb){this['on'+k]=cb},documentElement:stub()}
   const env={...globals,document,window:{addEventListener(){}},Worker,
     localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}}
-  vm.runInNewContext('"use strict";\n'+script+'\n;globalThis.testAPI={state,action,loadGame,findGames,importText,fileRead,render,training,puzzleGame,openPuzzle,puzzles:DATA.puzzles,puzzlePool,boardFlipped}',env)
+  vm.runInNewContext('"use strict";\n'+script+'\n;globalThis.testAPI={state,action,loadGame,findGames,importText,fileRead,render,training,puzzleGame,openPuzzle,puzzles:DATA.puzzles,legacy:DATA.legacyPuzzles,puzzlePool,boardFlipped}',env)
   return {...env.testAPI,get,env}
 }
 async function finish(state) {
@@ -149,14 +149,47 @@ test('puzzle pack contains distinct playable positions and complete legal soluti
     assert.ok(game.positions.slice(0,-1).every(pos=>!pos.end))
     assert.match(row[5],/^[A-Za-z0-9]{8}(\/black)?#\d+$/)
   }
-  assert.equal(seen.size,999)
+  assert.equal(seen.size,20000)
+  assert.equal(new Set(puzzles.map(row=>row[5].slice(0,8))).size,20000)
+  assert.equal(new Set(puzzles.map(row=>row[0])).size,20000)
+})
+test('rating header, filter and history prefer a matched Chess.com rating and retain puzzle origin',()=>{
+  const {puzzles,action,get,puzzlePool,openPuzzle}=start({animations:false})
+  const row=puzzles.find(r=>r[0]==='3fW6T')
+  action('puzzles')
+  openPuzzle(row)
+  assert.match(get('challenge').innerHTML,/Lichess rating<\/span><strong>1691</)
+  // Synthetic source metadata exists only for this test.
+  row[6]={chessComRating:1250}
+  openPuzzle(row)
+  assert.match(get('challenge').innerHTML,/Lichess rating/)
+  row[6].chessComId=123
+  openPuzzle(row)
+  assert.match(get('challenge').innerHTML,/Chess.com rating<\/span><strong>1250</)
+  assert.match(get('challenge').innerHTML,/Lichess · #3fW6T/)
+  assert.ok(puzzlePool({theme:'all',level:'medium'}).includes(row))
+  assert.ok(!puzzlePool({theme:'all',level:'hard'}).includes(row))
+  action('pzReveal')
+  action('pzHistory')
+  assert.match(get('modalBody').innerHTML,/Chess.com 1250/)
+})
+test('saved puzzles from the old pack remain replayable outside the new draw pool',()=>{
+  const saved=JSON.stringify([{id:'000hf',result:'missed',mistakes:1,when:1}])
+  const app=start({animations:false},{getItem:k=>k==='tempo:puzzleHistory'?saved:null})
+  app.action('puzzles')
+  assert.ok(!app.puzzlePool().some(r=>r[0]==='000hf'))
+  app.action('pzHistory')
+  assert.match(app.get('modalBody').innerHTML,/Lichess 1508/)
+  app.action('pzRecent',0)
+  assert.equal(app.training.current.row[0],'000hf')
+  assert.equal(app.training.current.replay,true)
 })
 test('setup starts on the opponent turn and animates the first capture once',async()=>{
   const app=start(),{puzzles,training,action,openPuzzle,env}=app
   const {board,drag}=practiceBoard(app)
   const calls=[]
   action('puzzles')
-  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  openPuzzle(app.legacy.find(r=>r[0]==='000hf'))
   const p=training.current
   board.querySelector=selector=>({querySelector:()=>({
     classList:{add(){}},animate(frames,opts){calls.push([selector,frames[0].transform,opts.duration])}
@@ -184,7 +217,7 @@ test('a miss stays on the board, saves immediately, and Retry undoes only the wr
   const app=start({animations:false}),{puzzles,training,action,openPuzzle,get,env}=app
   const {board,drag,tap}=practiceBoard(app)
   action('puzzles')
-  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  openPuzzle(app.legacy.find(r=>r[0]==='000hf'))
   const p=training.current
   drag('e2','e6')
   await delay(300)
@@ -219,6 +252,76 @@ test('a miss stays on the board, saves immediately, and Retry undoes only the wr
   assert.equal(saved[0].mistakes,2)
   assert.equal(saved[0].firstTry,false)
 })
+test('puzzle arrows revisit the setup without revealing later moves or losing first try',async()=>{
+  const app=start({animations:false}),{action,training,openPuzzle,get}=app
+  const {drag,board}=practiceBoard(app)
+  action('puzzles')
+  openPuzzle(app.legacy.find(r=>r[0]==='000hf'))
+  const p=training.current
+  action('prev')
+  assert.equal(p.view,0)
+  assert.match(get('bottomPlayer').innerHTML,/>Start</)
+  assert.doesNotMatch(board.innerHTML,/ playable| moved/)
+  action('next')
+  assert.equal(p.view,null)
+  drag('e2','e6')
+  action('prev')
+  assert.equal(p.view,null)
+  await delay(320)
+  const live=board.innerHTML
+  action('prev')
+  assert.equal(p.view,2)
+  assert.equal(p.current,3)
+  assert.match(get('bottomPlayer').innerHTML,/Qxe6/)
+  assert.doesNotMatch(board.innerHTML,/ playable/)
+  action('prev')
+  assert.equal(p.view,1)
+  assert.match(get('bottomPlayer').innerHTML,/Kxf7/)
+  drag('e2','e3')
+  action('pzHint')
+  action('pzReveal')
+  assert.equal(p.result,'')
+  assert.equal(p.helped,false)
+  assert.equal(training.history.length,0)
+  assert.doesNotMatch(get('challenge').innerHTML,/Qf7#|pzHint|pzReveal/)
+  action('pzStep',0)
+  action('last')
+  action('next')
+  assert.equal(board.innerHTML,live)
+  drag('e6','f7')
+  assert.equal(training.history[0].firstTry,true)
+  action('pzStep',0)
+  assert.equal(p.current,0)
+  action('last')
+  assert.equal(p.current,4)
+  assert.equal(training.history.length,1)
+})
+test('reviewing a puzzle hides active hints and preserves the red miss until Retry',()=>{
+  const app=start({animations:false}),{action,training,openPuzzle,get}=app
+  const {drag,board}=practiceBoard(app)
+  action('puzzles')
+  openPuzzle(app.legacy.find(r=>r[0]==='000hf'))
+  const p=training.current
+  action('pzHint')
+  action('pzHint')
+  action('prev')
+  assert.doesNotMatch(board.innerHTML,/class="hint"/)
+  action('next')
+  assert.match(board.innerHTML,/data-move="e2e6"/)
+  drag('e2','e3')
+  const wrong=board.innerHTML
+  action('prev')
+  assert.equal(p.view,1)
+  assert.doesNotMatch(board.innerHTML,/pzCross| playable/)
+  assert.doesNotMatch(get('challenge').innerHTML,/Qxe6/)
+  action('pzStep',99)
+  assert.equal(board.innerHTML,wrong)
+  assert.match(get('challenge').innerHTML,/Incorrect.*pzRetry/)
+  action('pzRetry')
+  assert.equal(p.miss,null)
+  assert.equal(training.history[0].mistakes,1)
+  assert.equal(training.history[0].firstTry,false)
+})
 test('skipping a missed puzzle and replaying from history never erases the original miss',()=>{
   const app=start({animations:false}),{action,openPuzzle,training,env}=app
   const {drag}=practiceBoard(app)
@@ -238,7 +341,7 @@ test('mixed training hides analysis, auto-plays the defense, and restores the re
   const {drag,board}=practiceBoard(app)
   const before=board.innerHTML
   action('puzzles')
-  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  openPuzzle(app.legacy.find(r=>r[0]==='000hf'))
   const p=training.current
   assert.equal(p.current,1)
   assert.equal(p.flips,false)
@@ -265,7 +368,7 @@ test('hints, alternative mates, attempts, wrong moves and revealed solutions',as
   const app=start({animations:false}),{training,action,openPuzzle,get,puzzles}=app
   const {drag,board}=practiceBoard(app)
   action('puzzles')
-  openPuzzle(puzzles.find(r=>r[0]==='000hf'))
+  openPuzzle(app.legacy.find(r=>r[0]==='000hf'))
   drag('e2','f5')
   assert.equal(training.current.mistakes,0)
   drag('e2','e3')
@@ -312,11 +415,13 @@ test('theme and difficulty filters randomize outside the latest 20 attempts and 
   assert.equal(restored.training.history.length,20)
   assert.equal(restored.training.filter.theme,'fork')
   assert.ok(!training.history.some(h=>h.id===restored.training.current.row[0]))
-  change('pzTheme','promotion')
-  assert.equal(training.current.flips,true)
-  assert.equal(training.current.row[0],'01oGn')
+  change('pzLevel','expert')
+  change('pzTheme','smotheredMate')
+  assert.equal(puzzlePool().length,1)
+  const only=training.current.row
+  assert.equal(training.current.flips,training.current.game.positions[1].turn==='b')
   action('pzNext')
-  assert.equal(training.current.row[0],'01oGn')
+  assert.equal(training.current.row,only)
 })
 test('personal training checks a missed mate with Stockfish and leaves saved games untouched',async()=>{
   const app=start({depth:8,animations:false}),{training,state,action,loadGame,env}=app
@@ -327,6 +432,7 @@ test('personal training checks a missed mate with Stockfish and leaves saved gam
   action('puzzles')
   await action('pzPersonal')
   assert.equal(training.current.row[3],0)
+  assert.match(app.get('challenge').innerHTML,/My games.*Unrated/)
   assert.equal(training.current.game.moves[1].lan,'d8h4')
   drag('d8','h4')
   assert.equal(training.current.result,'solved')

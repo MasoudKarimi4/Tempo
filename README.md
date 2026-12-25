@@ -2,16 +2,15 @@
 
 # Tempo
 
-**[Open Tempo](https://masoudkarimi4.github.io/Tempo/)** · [Review a game](#first-review) · [Practice puzzles](#puzzles) · [Board controls](#board-controls) · [Roadmap](ROADMAP.md)
+**[Open Tempo](https://masoudkarimi4.github.io/Tempo/)** · [Review a game](#first-review) · [Practice puzzles](#puzzles) · [Board controls](#board-controls) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
 
 Review a finished game, try the move you wish you’d played, then practice missed wins from your own games. Stockfish 19 Lite runs in your browser. No account or API key is required.
 
-## What's new in v1.8.1
+## What's new in v1.8.2
 
-- **Watch the setup move.** Each puzzle opens with the opponent’s move animated on the board. You can turn off animations in Settings.
-- **Retry a missed move.** Red squares and a white × mark the mistake. Choose **Retry** beside the board to take back that move and keep the rest of your line.
-- **Track first tries.** Tempo saves a miss immediately. Finishing on a retry keeps the miss count and records **Solved on retry** separately from first-try and assisted solves.
-- **Follow Stockfish 19 Full as it loads.** Check download progress, retry an interrupted load or switch to Lite for one game. The [local server](#run-build-and-test-the-source) can use a verified copy of Full offline.
+- **Practice 20,000 puzzles.** Each rating band has 5,000 positions. Older attempts still open from History.
+- **Look back mid-puzzle.** Use the arrows under the board to replay the setup and earlier moves. Choose **Return to puzzle** to continue with your first-try status intact.
+- **See the rating at a glance.** The source appears above the larger puzzle rating.
 
 ## Quick start
 
@@ -19,7 +18,7 @@ Review a finished game, try the move you wish you’d played, then practice miss
 | --- | --- |
 | Find the turning point | Open **Analysis → Key moments** and compare the played move with **Best move**. |
 | Test a different plan | Drag a piece on the review board, then choose **Play reply** to see how Stockfish responds. |
-| Solve a tactic | Open **Puzzles** for 999 rated positions from real Lichess games. |
+| Solve a tactic | Open **Puzzles** for 20,000 rated positions from real Lichess games. |
 | Practice your own missed wins | Finish a review, then choose **Puzzles → From my games**. |
 | Revisit a game | Open **My games** for the last 20 completed reviews in this browser. |
 
@@ -53,12 +52,16 @@ Tempo reads PGN clock readings (`[%clk]`) and elapsed move times (`[%emt]`) when
 
 ## Puzzles
 
+**Puzzle rating.** The number above the puzzle comes from the named source. Tempo prefers a matched Chess.com puzzle rating when available. All 20,000 current puzzles use their published Lichess ratings. The difficulty filter and History follow the displayed rating. Exercises from your games are unrated.
+
 **Start with a mixed set.** Leave **Mixed themes** selected to practice spotting the tactic yourself. For a focused session, pick a theme such as Fork, Sacrifice, Mate in 2, Quiet move or Defense. Filter by puzzle rating (under 1000, 1000–1399, 1400–1799 or 1800+). Changing a filter starts a new puzzle.
 
 1. Watch the opponent's move. The board faces your side. With animations disabled or reduced motion enabled, the position appears immediately with the move highlighted.
 2. Drag a piece or tap its starting square and destination. Tempo plays the defense automatically. If you miss, both squares turn red and a white × marks your move. Stockfish suggests a reply. Choose **Retry** to take back just the missed move.
 3. Use **Hint** to identify the piece or **More help** to see its move. **Solution** reveals the continuation. Select a move in the finished line to inspect it.
 4. After finishing, choose **Retry** to replay from the start or **Next puzzle** to move on. Random selection avoids recent positions when possible and brings back older ones first in small sets.
+
+**Look back during a puzzle.** Use the arrows below the board or the ← and → keys to step through moves you have already seen, including the opponent’s setup. Select **Setup** to revisit the first decision. Earlier positions are read-only. Choose **Return to puzzle** or press **End** to resume. Looking back keeps your first-try status, hints and misses.
 
 **History** keeps the last 20 attempts in this browser, separately from your game reviews. A miss is saved immediately. Finishing after one or more retries updates the same entry to **Solved on retry** and keeps the miss count. Only unassisted first-try solves count toward your streak. Replaying a puzzle from History leaves the original result intact.
 
@@ -144,7 +147,7 @@ Personal puzzle history can include positions and player names. Clearing site da
 
 ## Development
 
-The [roadmap](ROADMAP.md) lists the features in v1.8.1 and proposed releases. Next up is **Retry from Key moments** in game reviews, so you can replay a mistake from your own game before seeing the engine’s answer.
+The [roadmap](ROADMAP.md) covers proposed features. For each release, add a short entry at the top of the [changelog](CHANGELOG.md) describing what changed for players. Next up is **Retry from Key moments** in game reviews, so you can replay a mistake from your own game before seeing the engine’s answer.
 
 ## Run, build and test the source
 
@@ -160,7 +163,8 @@ Source modules under src hold the rules adapter, engine transport, grading and e
 
 ## Third-party credits and corresponding source
 
-- [Lichess open puzzle database](https://database.lichess.org/#puzzles), CC0, via [aKevinM’s 999-row sample](https://github.com/aKevinM/Lichess-Puzzles-Analysis/blob/main/lichess_db_puzzle_sample.csv) (Git blob `a02d7a2602f9f492c7134593350e038e2c64b11c`). The compact pack retains puzzle IDs, starting positions, moves, ratings, themes and game links. Mate-in-one tags were filled from the final board where missing.
+- [Lichess open puzzle database](https://database.lichess.org/#puzzles), CC0. The current pack includes 5,000 puzzles per rating band. Each had at least 1,000 plays, a rating deviation of 80 or less and a popularity score of at least 95 at selection. Stockfish 19 Lite checked the solver moves at depth 11.
+- Older History entries remain playable via [aKevinM’s 999-row sample](https://github.com/aKevinM/Lichess-Puzzles-Analysis/blob/main/lichess_db_puzzle_sample.csv) (Git blob `a02d7a2602f9f492c7134593350e038e2c64b11c`). The compact pack retains puzzle IDs, starting positions, moves, ratings, themes and game links. Mate-in-one tags were filled from the final board where missing.
 - The four board sounds are existing, unmodified WAV effects from [chessvault-app/chess-sounds-gen](https://github.com/chessvault-app/chess-sounds-gen/tree/main/out/wav), GPL-3.0-or-later. The original move-self, move-opponent, capture and castle samples are base64 encoded in vendor/board-sounds.json. See vendor/Stockfish-LICENSE.txt for the GPL v3 text.
 - [Stockfish.js v19.0.2](https://github.com/nmrugg/stockfish.js/tree/v19.0.2) Full single-threaded wrapper and optional WebAssembly engine from stockfish@19.0.2, GPLv3.
 - [Stockfish.js v19.0.1](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1), by Nathan Rugg, the Stockfish developers and contributors. The unmodified stockfish-19-lite-single.js and .wasm release files include the small network by Chris Bao. [Exact corresponding source and build instructions](https://github.com/nmrugg/stockfish.js/tree/v19.0.1). [Source archive](https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.1.zip). GPLv3 text in vendor/Stockfish-LICENSE.txt.

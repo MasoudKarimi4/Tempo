@@ -229,8 +229,10 @@ function arrowShape(move,manual=false) {
 }
 function drawBoard(animate=false) {
   const puzzle=training.active && training.current
-  const {game, current:i, flips, line, reviews, scores} = puzzle || state
-  const miss=puzzle?.miss
+  const {game, current, flips, line, reviews, scores} = puzzle || state
+  const reviewing=puzzle && puzzle.view!==null
+  const i=reviewing?puzzle.view:current
+  const miss=!reviewing && puzzle?.miss
   const pos = miss ? {fen:miss.after} : line?.step ? {fen:line.moves[line.step-1].after} : game.positions[line?.base??i]
   const last = miss || (line ? line.moves[line.step-1] : game.moves[i-1])
   const newPosition=painted?.game!==game || painted.fen!==pos.fen || painted.last!==last
@@ -245,7 +247,7 @@ function drawBoard(animate=false) {
   const practice = line?.manual
   const ply = practice ? line.base+line.step : i
   const label = practice ? (line.step ? line.reviews[ply]?.label : null) : !line && reviews[i]?.label
-  const end = puzzle && (puzzle.result || puzzle.waiting || miss) ? 'Locked' : practice ? line.game.positions[ply].end : line?.step ? positionEnd(board) : pos.end
+  const end = puzzle && (reviewing || puzzle.result || puzzle.waiting || miss) ? 'Locked' : practice ? line.game.positions[ply].end : line?.step ? positionEnd(board) : pos.end
   const isCheck = board.inCheck()
   let squares = ''
   for(let k=0;k<64;k++){
@@ -263,7 +265,7 @@ function drawBoard(animate=false) {
   const {kind,move:candidate} = practice
     ? line.step ? boardArrow({game:line.game,scores:line.scores,current:ply}) : {kind:'line',move:line.moves[0]?.lan}
     : boardArrow(state)
-  const hint = marks.hideHint ? null : puzzle ? (puzzle.hint===2 && !puzzle.result ? game.moves[i]?.lan : null)
+  const hint = marks.hideHint || reviewing ? null : puzzle ? (puzzle.hint===2 && !puzzle.result ? game.moves[i]?.lan : null)
     : prefs.showArrows && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(candidate) ? candidate : null
   if(hint) squares+='<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800">'+arrowShape(hint)+'</svg>'
   squares+='<svg id="boardMarks" aria-hidden="true" viewBox="0 0 800 800"></svg>'
@@ -289,7 +291,8 @@ function drawBoard(animate=false) {
   }
   painted=frame
   if(puzzle) {
-    target.setAttribute('aria-label',miss?'Incorrect move, '+miss.san+'. Choose Retry to try again.':'Puzzle. '+side(board.turn())+' to move. '+(last?prefix(last)+last.san:''))
+    target.setAttribute('aria-label',miss?'Incorrect move, '+miss.san+'. Choose Retry to try again.':
+      (reviewing?'Reviewing puzzle. ':'Puzzle. ')+side(board.turn())+' to move. '+(last?prefix(last)+last.san:'Before setup'))
     return
   }
   $('coach').dataset.arrow=hint ? kind : ''
@@ -499,8 +502,9 @@ function action(act,id) {
   }
   if(training.active && ['first','last','prev','next','play','arrows','back','step','line','better','jump'].includes(act)) {
     const p=training.current
-    if(p.result && ['first','prev','next','last'].includes(act))
-      puzzleAction('pzStep',({first:1,last:p.game.moves.length,prev:p.current-1,next:p.current+1})[act])
+    const {at,limit}=puzzleCursor(p)
+    if(['first','prev','next','last'].includes(act))
+      puzzleStep(p,({first:1,last:limit,prev:at-1,next:at+1})[act])
     return
   }
   if(act==='arrows'){

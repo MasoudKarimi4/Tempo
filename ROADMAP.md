@@ -1,13 +1,15 @@
 # Tempo roadmap
 
-[Open Tempo](https://masoudkarimi4.github.io/Tempo/) · [User guide](README.md) · [Puzzle controls](README.md#puzzles)
+[Open Tempo](https://masoudkarimi4.github.io/Tempo/) · [User guide](README.md) · [Puzzle controls](README.md#puzzles) · [Changelog](CHANGELOG.md)
 
 **Next up · Retry from Key moments.** A player should be able to revisit a mistake, try a better move and see why it works without losing their place in the review.
 
-Tempo is at **v1.8.1**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
+Tempo is at **v1.8.2**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
 
-## Available in v1.8.1
+## Available in v1.8.2
 
+- [x] Step through earlier puzzle moves and return to the current attempt without losing first-try credit.
+- [x] Show the rating source above the score and use the same rating in filters and History.
 - [x] Animate the opponent’s setup move when a puzzle opens. Respect the animation setting and reduced motion preference.
 - [x] Keep a missed move on the board with red squares and a white ×. **Retry** restores the position just before the mistake.
 - [x] Save the first miss immediately. Track first-try solves, assisted solves and retries separately. Keep the miss count after a successful retry.
@@ -19,7 +21,7 @@ Tempo is at **v1.8.1**. Later versions are proposed milestones. The order favors
 - [x] Draw multiple arrows and one circle in reviews, variations and puzzles.
 - [x] Play legal variations by drag, tap or keyboard and get a Stockfish assessment and reply.
 - [x] Save 20 completed reviews locally and export annotated PGNs.
-- [x] Practice 999 real-game puzzles with randomized draws, theme and rating filters, hints and a separate 20-attempt history.
+- [x] Practice 20,000 real-game puzzles with randomized draws, theme and rating filters, hints and a separate 20-attempt history.
 - [x] Generate one-move exercises from missed wins in completed reviews.
 
 ## Next · Retry mistakes in game reviews

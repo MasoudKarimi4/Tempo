@@ -1,4 +1,4 @@
-// Puzzle rows: [id, FEN before setup, UCI sequence, rating, themes, source].
+// Puzzle rows: [id, FEN before setup, UCI sequence, Lichess rating, themes, source, optional Chess.com match].
 // The first move belongs to the opponent. Personal exercises also have one setup move.
 const training={active:false,current:null,history:[],filter:{theme:'all',level:'all'},job:null}
 const puzzleLabels={
@@ -31,9 +31,27 @@ function initPuzzles(){
   }
 }
 function boardFlipped(){return training.active?training.current.flips:state.flips}
+// Only add a Chess.com match for the same position and solution with a sourced puzzle ID.
+function puzzleRating(row){
+  if(!Number.isSafeInteger(row[3]) || row[3]<=0) return null
+  const match=row[6]
+  if(Number.isSafeInteger(match?.chessComId) && match.chessComId>0 &&
+     Number.isSafeInteger(match.chessComRating) && match.chessComRating>0)
+    return {source:'Chess.com',score:match.chessComRating}
+  return {source:'Lichess',score:row[3]}
+}
+function historyPuzzle(entry){
+  if(!entry) return
+  return entry.personal || DATA.puzzles.find(r=>r[0]===entry.id) || DATA.legacyPuzzles.find(r=>r[0]===entry.id)
+}
 function puzzlePool({theme,level}=training.filter){
-  return DATA.puzzles.filter(([,,,r,t])=>(theme==='all'||t.split(' ').includes(theme)) &&
-    (level==='all'||level===(r<1000?'easy':r<1400?'medium':r<1800?'hard':'expert')))
+  if(theme==='all' && level==='all')return DATA.puzzles
+  return DATA.puzzles.filter(row=>{
+    if(theme!=='all' && !row[4].split(' ').includes(theme))return false
+    if(level==='all')return true
+    const {score}=puzzleRating(row)
+    return level===(score<1000?'easy':score<1400?'medium':score<1800?'hard':'expert')
+  })
 }
 function randomPuzzle(pool,history,current){
   const blocked=new Set(history.map(h=>h.id))
@@ -94,7 +112,7 @@ function openPuzzle(row,replay=false){
   // Let the player see the position before the opponent's setup move.
   const intro=canAnimate()
   const p=training.current={row,game,current:intro?0:1,flips:game.positions[1].turn==='b',scores:[],reviews:[],
-    hint:0,mistakes:0,helped:false,waiting:intro,result:'',feedback:'',miss:null,replay}
+    hint:0,mistakes:0,helped:false,waiting:intro,result:'',feedback:'',miss:null,view:null,replay}
   if($('modal').open) $('modal').close()
   drawPuzzle()
   if(intro) p.timer=setTimeout(()=>advancePuzzle(p),380)
@@ -129,7 +147,7 @@ function advancePuzzle(p,show=true){
 }
 function puzzleMove(move,dragged){
   const p=training.current
-  if(p.waiting || p.result || p.miss) return
+  if(p.waiting || p.result || p.miss || p.view!==null) return
   cancelPuzzleJob()
   const expected=p.game.moves[p.current]
   if(move.lan!==expected.lan && !move.san.endsWith('#')){
@@ -159,27 +177,40 @@ function puzzleMove(move,dragged){
   }
   drawPuzzle(!dragged)
 }
+// Keep the live attempt on its own ply. A wrong move adds a visible step,
+// but never grants access to the correct move at that same index.
+function puzzleCursor(p){
+  const live=p.current+Number(!!p.miss)
+  return {at:p.view??live,limit:p.result?p.game.moves.length:live}
+}
+function puzzleStep(p,target){
+  if(p.waiting || !Number.isInteger(target)) return
+  const {at,limit}=puzzleCursor(p)
+  const next=Math.max(0,Math.min(target,limit))
+  if(next===at) return
+  if(p.result) p.current=next
+  else p.view=next===limit?null:next
+  const moved=Math.max(at,next)
+  playMove(p.miss && moved===limit?p.miss:p.game.moves[moved-1])
+  drawPuzzle(true)
+}
 function puzzleAction(act,id){
   const p=training.current
   if(act==='pzHistory') return puzzleHistory()
   if(act==='pzRecent'){
     const entry=training.history[Number(id)]
-    const row=entry?.personal || DATA.puzzles.find(r=>r[0]===entry?.id)
+    const row=historyPuzzle(entry)
     if(row) return openPuzzle(row,true)
   }
   if(act==='pzPersonal') return personalPuzzle()
+  if(act==='pzStep') return puzzleStep(p,Number(id))
+  if(p.view!==null) return
   if(act==='pzAgain' && p.result) return openPuzzle(p.row,true)
   if(act==='pzNext'){
     if(!p.result && !p.mistakes) recordPuzzle('skipped')
     return nextPuzzle()
   }
   if(p.waiting) return
-  if(act==='pzStep' && p.result){
-    const target=Math.min(p.game.moves.length,Math.max(1,Number(id)))
-    if(target!==p.current) playMove(p.game.moves[target-1])
-    p.current=target
-    return drawPuzzle(true)
-  }
   if(p.result) return
   cancelPuzzleJob()
   if(act==='pzRetry' && p.miss){
@@ -249,9 +280,10 @@ function puzzleName(row){
 }
 function puzzleHistory(){
   const items=training.history.map((entry,i)=>{
-    const row=entry.personal || DATA.puzzles.find(r=>r[0]===entry.id)
+    const row=historyPuzzle(entry)
     if(!row) return ''
-    return '<button class="gameEntry" data-act="pzRecent" data-id="'+i+'"><span><strong>'+html(puzzleName(row))+' · '+(row[3]||'My games')+'</strong><small>'+
+    const rating=puzzleRating(row)
+    return '<button class="gameEntry" data-act="pzRecent" data-id="'+i+'"><span><strong>'+html(puzzleName(row))+' · '+(rating?rating.source+' '+rating.score:'My games')+'</strong><small>'+
       html(new Date(entry.when).toLocaleString())+' · '+entry.mistakes+' miss'+(entry.mistakes===1?'':'es')+'</small></span><b class="pzOutcome '+entry.result+'">'+puzzleOutcomes[entry.result]+'</b>'+icon('next',15)+'</button>'
   }).join('')
   modal('Last 20 attempts','<p class="help">Choose an attempt to try it again. History stays in this browser.</p>'+items,'puzzleHistory')
@@ -323,33 +355,48 @@ function drawPuzzle(animate=false){
   const who=(color)=>'<div class="portrait '+color+'">'+pieceImg(color,'k')+'</div><div class="who"><strong>'+
     side(color)+'</strong><span>'+(color===player?'You':'Opponent')+'</span></div>'
   $('topPlayer').innerHTML=who(p.flips?'w':'b')+'<button class="smallIcon" data-act="flip" aria-label="Flip puzzle board">'+icon('flip')+'</button>'
-  const last=p.miss || p.game.moves[p.current-1]
-  $('bottomPlayer').innerHTML=who(p.flips?'b':'w')+(last?'<span class="pzLast'+(p.miss?' wrong':'')+'">'+prefix(last)+last.san+'</span>':'')
+  const {at,limit}=puzzleCursor(p)
+  const wrong=p.view===null && p.miss
+  const last=wrong || p.game.moves[at-1]
+  const arrow=(dir,label,target)=>'<button data-act="pzStep" data-id="'+target+'" aria-label="'+label+'" title="'+label+'" '+
+    (p.waiting || target<0 || target>limit?'disabled':'')+'>'+icon(dir,22)+'</button>'
+  $('bottomPlayer').innerHTML=who(p.flips?'b':'w')+
+    '<div class="pzNav" role="group" aria-label="Puzzle moves">'+arrow('prev','Previous move',at-1)+
+    '<span class="pzLast'+(wrong?' wrong':'')+'">'+(last?prefix(last)+last.san:'Start')+'</span>'+
+    arrow('next','Next move',at+1)+'</div>'
   drawChallenge(p)
   drawPuzzleOptions()
   drawPuzzleStats()
 }
 function drawChallenge(p){
-  const {game,current:i,row,result,feedback,hint,waiting,miss}=p
+  const {game,row,result,feedback,hint,waiting}=p
+  const reviewing=p.view!==null
+  const i=p.view??p.current
+  const miss=!reviewing && p.miss
   const solved=result==='solved'||result==='assisted'||result==='retried'
   const turn=side(game.positions[i||1].turn)
-  const status=miss?'Incorrect':result==='retried'?'Solved on retry':solved?'Puzzle solved':result?'Solution':!i?'Opponent to move':waiting?'Correct move':turn+' to move'
+  const status=reviewing?'Reviewing moves':miss?'Incorrect':result==='retried'?'Solved on retry':solved?'Puzzle solved':result?'Solution':!i?'Opponent to move':waiting?'Correct move':turn+' to move'
   const shown=game.moves[i-1]
-  const description=!i?'Watch the opening move.':result?(i===1?'Start of the puzzle. Step through the solution below.':shown.san+' '+idea(shown)+'.'):
+  const description=reviewing || (result && !i)?(!i?'Before the setup move.':i===1?'After the setup move.':prefix(shown)+shown.san+' · '+side(game.positions[i].turn)+' to move.'):
+    !i?'Watch the opening move.':result?(i===1?'Start of the puzzle. Step through the solution below.':shown.san+' '+idea(shown)+'.'):
     waiting?'Your opponent is replying…':feedback || (hint===1?'Look for a move with the '+names[game.moves[i].piece]+' on '+game.moves[i].from+'.':
       hint===2?'Follow the arrow on the board.':i>1?'Good move. Find the follow-up.':'Find the best move for '+turn+'.')
-  const visible=game.moves.slice(1,result?undefined:i)
-  const sequence=visible.map((m,k)=>'<button data-act="pzStep" data-id="'+(k+2)+'" '+(result?'':'disabled')+' class="'+(i===k+2?'selected':'')+'">'+prefix(m)+m.san+'</button>').join('')
-  const source=row[3]?'<a href="https://lichess.org/'+html(row[5])+'" target="_blank" rel="noreferrer">View game ↗</a>':html(row[5])
+  const visible=game.moves.slice(1,result?undefined:p.current)
+  const sequence=visible.map((m,k)=>'<button data-act="pzStep" data-id="'+(k+2)+'" '+(waiting?'disabled':'')+' class="'+(i===k+2?'selected':'')+'">'+prefix(m)+m.san+'</button>').join('')
+  const rating=puzzleRating(row)
+  const source=row[3]?'<a href="https://lichess.org/game/'+html(row[5])+'" target="_blank" rel="noreferrer">View game ↗</a>':html(row[5])
   const tone=miss?'miss':solved || (waiting && i)?'win':''
   const action=(act,label,symbol,css,disabled=false)=>'<button class="'+css+'" data-act="pz'+act+'" '+(disabled?'disabled':'')+'>'+icon(symbol,17)+label+'</button>'
-  $('challenge').innerHTML='<div class="spread pzTop"><h1>Puzzle training</h1><span class="pzRating">'+icon('target',15)+(row[3]?'Rating '+html(row[3]):'My games')+'</span></div>'+
+  const score=rating?'<span class="pzScore"><span>'+rating.source+' rating</span><strong>'+rating.score+'</strong></span>':
+    '<span class="pzScore"><span>My games</span><strong>Unrated</strong></span>'
+  $('challenge').innerHTML='<div class="spread pzTop"><h1>Puzzle training</h1>'+score+'</div>'+
     (miss?'<div class="pzIncorrect"><h2>'+icon('cross',26)+status+'</h2><p class="pzFeedback">'+html(description)+'</p></div>':
     '<div class="pzState '+tone+'"><div class="pzSymbol">'+(tone?icon('tick',27):pieceImg(game.positions[i].turn,'k'))+'</div>'+
     '<div><h2>'+status+'</h2><p>'+html(description)+'</p></div></div>')+
     (result?'<div class="pzTags">'+puzzleTags(row).slice(0,4).map(t=>'<span>'+puzzleLabels[t]+'</span>').join('')+'</div>':'')+
-    (sequence?'<div class="sequence pzLine">'+(result?'<button data-act="pzStep" data-id="1" class="'+(i===1?'selected':'')+'">Start</button>':'')+sequence+'</div>':'')+
-    '<div class="pzActions">'+(miss?action('Retry','Retry','retry','primary pzRetry')+action('Reveal','Solution','line','outline')+action('Next','Skip','next','textLink'):
+    (sequence?'<div class="sequence pzLine"><button data-act="pzStep" data-id="1" '+(waiting?'disabled':'')+' class="'+(i===1?'selected':'')+'">Setup</button>'+sequence+'</div>':'')+
+    '<div class="pzActions">'+(reviewing?'<button class="primary" data-act="last">Return to puzzle'+icon('next',17)+'</button>':
+      miss?action('Retry','Retry','retry','primary pzRetry')+action('Reveal','Solution','line','outline')+action('Next','Skip','next','textLink'):
       result?action('Again','Retry','retry','outline')+action('Next','Next puzzle','next','primary'):
       action('Hint',hint?'More help':'Hint','bulb','outline',waiting||hint===2)+action('Reveal','Solution','line','outline',waiting)+action('Next','Skip','next','textLink',waiting))+'</div>'+
     '<div class="pzSource">'+(row[3]?'Lichess · #'+html(row[0]):'From your reviews')+(result?'<span>'+source+'</span>':'')+'</div>'
@@ -359,7 +406,7 @@ function drawPuzzleOptions(){
   const select=(id,title,items,chosen)=>'<label>'+title+'<select id="'+id+'">'+Object.entries(items).map(([k,v])=>
     '<option value="'+k+'" '+(chosen===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
   const n=puzzlePool().length
-  $('puzzleOptions').innerHTML='<div class="spread"><h2>Practice</h2><span class="pzCount">'+icon('shuffle',15)+n+' puzzle'+(n===1?'':'s')+'</span></div>'+
+  $('puzzleOptions').innerHTML='<div class="spread"><h2>Practice</h2><span class="pzCount">'+icon('shuffle',15)+n.toLocaleString('en-US')+' puzzle'+(n===1?'':'s')+'</span></div>'+
     '<div class="pzFilters">'+select('pzTheme','Theme',{all:'Mixed themes',...puzzleLabels},theme)+select('pzLevel','Difficulty',puzzleLevels,level)+'</div>'+
     '<button class="pzPersonal" data-act="pzPersonal">'+icon('history',20)+'<span>From my games<small>Find a missed win with Stockfish</small></span>'+icon('next',18)+'</button>'
 }

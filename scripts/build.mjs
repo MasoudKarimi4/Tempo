@@ -13,6 +13,7 @@ const fullWrapper = read('vendor/stockfish-19-single.js')
 if(createHash('sha256').update(fullWrapper).digest('hex') !== 'e0e7d840d43fdd3070ff90390573dc75f89ff36798ac94b9daf1e5a83343fd08') throw Error('Unexpected Full wrapper')
 const data = {
   puzzles:JSON.parse(read('data/puzzles.json')),
+  legacyPuzzles:JSON.parse(read('data/puzzle-history.json')),
   book:JSON.parse(read('data/book.json')),
   sample:read('data/century.pgn').trim(),
   analysis:JSON.parse(read('data/century.json')),

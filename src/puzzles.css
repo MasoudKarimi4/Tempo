@@ -3,11 +3,22 @@
 .training .boardGroup{grid-template-columns:minmax(0,1fr)}
 .training #board{grid-column:1}
 .training .player{margin-left:0}
-.training #topPlayer button,.pzLast{margin-left:auto}
-.pzLast,.pzRating,.pzCount,.pzCaption,.pzSource,.pzPersonal small{color:var(--dim);font-size:13px;font-weight:650}
-.pzLast,.pzRating{background:var(--wash);padding:5px 10px;border-radius:8px}
-.pzRating,.pzCount{display:inline-flex;align-items:center;gap:6px}
-.pzRating .icon,.pzCount .icon{color:var(--accentInk)}
+.training #topPlayer button,.pzNav{margin-left:auto}
+.pzNav{display:flex;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.pzNav button{width:44px;height:40px;touch-action:manipulation;border-radius:0}
+.pzNav button:focus-visible{outline-offset:-3px}
+.pzNav button:hover:not(:disabled){color:var(--accentInk);background:var(--tint)}
+.pzNav button:disabled{opacity:.3}
+.pzNav .icon{stroke-width:2.5}
+.pzNav .pzLast{min-width:84px;text-align:center;white-space:nowrap;color:var(--text);font-weight:750}
+.pzLast,.pzCount,.pzCaption,.pzSource,.pzPersonal small{color:var(--dim);font-size:13px;font-weight:650}
+.pzLast{background:var(--wash);padding:5px 10px;border-radius:8px}
+.pzCount{display:inline-flex;align-items:center;gap:6px}
+.pzCount .icon{color:var(--accentInk)}
+.pzTop{gap:6px}
+.pzScore{display:flex;flex-direction:column;align-items:flex-end;gap:2px;line-height:1.15;white-space:nowrap}
+.pzScore>span{font-weight:800;letter-spacing:1px;font-size:10px;text-transform:uppercase;color:var(--body)}
+.pzScore strong{font-size:27px;font-weight:800;letter-spacing:-.65px}
 #trainer:not([hidden]){display:flex;flex-direction:column;gap:var(--gap);min-width:0}
 .puzzleCard{padding:var(--pad);min-width:0}
 .puzzleCard h2{font-size:18px}
@@ -71,7 +82,7 @@
   .top .primary{padding-inline:10px}
   .top .primary span{display:none}
   #trainer:not([hidden]){grid-row:2}
-  .training #bottomPlayer{height:36px}
+  .training #bottomPlayer{height:50px}
   .pzState{margin:12px 0}.pzFilters select{font-size:16px}
   .pzDots>*{height:34px}
 }
@@ -88,14 +99,18 @@
   .pzState h2{font-size:17px}
   .pzState p,.pzActions button{font-size:13px}
   .pzActions{gap:6px}.pzFilters{gap:6px}
-  .pzDots{gap:4px}.pzRating{font-size:12px}
+  .pzDots{gap:4px}.pzScore strong{font-size:24px}
 }
 @media(max-width:365px){
+  .pzTop h1{font-size:15px}.pzScore>span{letter-spacing:.5px;font-size:9px}
   .brand{font-size:0;gap:0}
   .pzActions .outline{padding:0 5px}
 }
 @media(min-width:660px) and (max-height:510px) and (orientation:landscape){
   #app.training #trainer{grid-row:1;grid-column:2}
-  .training #bottomPlayer{height:28px}
+  .training #bottomPlayer{height:40px}
+  .pzNav button{width:34px;height:34px}
+  .pzNav .pzLast{min-width:64px;font-size:11px;padding:4px}
+  .training #bottomPlayer .who span{display:none}
   .puzzleCard{padding:11px}
 }
