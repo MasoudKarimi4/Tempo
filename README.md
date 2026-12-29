@@ -10,6 +10,12 @@ The sample game opens just after Bobby Fischer played **17...Be6** against Donal
 
 Step forward once to see what happened when Byrne did. Then choose **Best move** to see why Stockfish prefers **18.Qxc3**. You can play out either line on the board and come back to the game whenever you like.
 
+## What’s new in v1.9
+
+Once a review finishes, open **Summary** to see how each player performed. The new **Game Rating** estimates Elo for that game when there are enough moves to judge.
+
+You can also choose separate engines for game reviews and practice. For example, use Stockfish 19 Full to review a game, then switch **Analysis** to **Engine Off** and see if you can find the winning line yourself. The [engine settings](#engine-settings) show download sizes and four strength options, with **Fast** selected on a fresh install.
+
 ## Review your own game
 
 Open **Import game** and pick whichever is easiest.

@@ -1,6 +1,6 @@
 # Tempo changelog
 
-## Since 1.8.2
+## 1.9
 
 - **Summary** now shows an estimated Game Rating for each player once the review finishes. Short games may have too few moves for an estimate.
 - You can now use different engines for the game review and the moves you try on the board. Choose **Engine Off** under **Analysis** to play out a line without hints or grades.

@@ -4,10 +4,12 @@
 
 **Next up · Retry from Key moments.** A player should be able to revisit a mistake, try a better move and see why it works without losing their place in the review.
 
-Tempo is at **v1.8.2**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
+Tempo is at **v1.9**. Later versions are proposed milestones. The order favors features that work with a single game first. Trends and personalized training need a longer history of games and attempts.
 
-## Available in v1.8.2
+## Available in v1.9
 
+- [x] Show an estimated Game Rating for each player in Summary when enough moves are available.
+- [x] Choose separate review and analysis engines, turn off variation feedback and see engine sizes and strength presets.
 - [x] Step through earlier puzzle moves and return to the current attempt without losing first-try credit.
 - [x] Show the rating source above the score and use the same rating in filters and History.
 - [x] Animate the opponent’s setup move when a puzzle opens. Respect the animation setting and reduced motion preference.
@@ -32,7 +34,7 @@ Tempo is at **v1.8.2**. Later versions are proposed milestones. The order favors
 
 **Release check** — Retry 18.Bxb6 in the Byrne–Fischer sample on desktop and phone. Play 18.Qxc3, inspect the reply and return to move 18 with the original PGN, grades and clocks intact.
 
-## v1.9 · Puzzle practice
+## Planned · Puzzle practice
 
 - [ ] Add a **Practice mistakes** queue from the last 20 attempts using the saved miss counts and outcomes.
 - [ ] Offer a five-puzzle session with a recap by theme. Allow an early finish and handle small filtered sets without immediate repeats.
