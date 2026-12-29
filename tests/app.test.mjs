@@ -801,7 +801,7 @@ test('disabled worker constructor still allows offline assessment',async()=>{
   assert.equal(state.scores[6][0].pv[0],'h5f7')
 })
 test('fresh analysis of a long game works without cached scores or network access',async()=>{
-  const {state,loadGame}=start()
+  const {state,loadGame}=start({depth:11})
   loadGame(state.game.pgn,{reanalyze:true,ply:50,flips:true})
   await finish(state)
   assert.equal(state.fallback,false)
@@ -951,4 +951,55 @@ test('Full evaluates mate and survives reopening a review',{skip:!fullFile},asyn
   await finish(state)
   assert.equal(state.scores[3][0].mate,-1)
   assert.equal(requests,1)
+})
+
+test('settings separate review and analysis with Fast and Lite defaults',()=>{
+  const {action,get}=start()
+  action('settings')
+  const body=get('modalBody').innerHTML
+  assert.equal(body.match(/value="lite" selected/g).length,2)
+  assert.match(body,/value="8" selected>Fast/)
+  assert.match(body,/Standard.*Deep.*Maximum/)
+  assert.match(body,/99.2 MB download.*1.85 MB included/)
+  assert.match(body,/disabled>Torch Human.*disabled>Torch 4 .*disabled>Torch 4 Lite/)
+  assert.doesNotMatch(body,/Maximum Time|Number of Lines/i)
+  action('settingsTab','Board')
+  assert.equal(get('panelBoard').hidden,false)
+  assert.equal(get('panelEngine').hidden,true)
+})
+
+test('analysis can switch off and resume on a variation independently of review',async()=>{
+  const app=start(),{action,get,state,loadGame,env}=app
+  const {drag}=practiceBoard(app)
+  loadGame('1.f3 e5 2.e4',{ply:2,cached:{scores:[]}})
+  drag('g2','g4')
+  action('settings')
+  get('analysisEngine').value='off'
+  get('engine').value='full'
+  action('save')
+  drag('d8','h4')
+  assert.equal(state.line.engine,null)
+  assert.equal(state.line.moves[1].san,'Qh4#')
+  assert.match(get('coach').innerHTML,/Engine Off/)
+  assert.doesNotMatch(get('coach').innerHTML,/Analyzing|Play reply|Try instead/)
+  assert.equal(JSON.parse(env.localStorage.getItem('tempo:settings')).analysisEngine,'off')
+  action('prev')
+  action('settings')
+  get('analysisEngine').value='lite'
+  action('save')
+  const line=await analyzedLine(state)
+  assert.equal(line.mode,'lite')
+  assert.equal(line.scores[3][0].pv[0],'d8h4')
+  action('back')
+})
+
+test('summary presents both game estimates separately from preset ratings',()=>{
+  const {action,get,state}=start()
+  action('summary')
+  assert.match(get('list').innerHTML,/Game Rating.*≈[0-9]+.*≈[0-9]+/)
+  state.done=false
+  action('summary')
+  assert.doesNotMatch(get('list').innerHTML,/Game Rating/)
+  action('settings')
+  assert.match(get('modalBody').innerHTML,/3270.*3430.*3500.*3560.*Torch Human presets/)
 })

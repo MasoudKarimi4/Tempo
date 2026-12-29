@@ -131,25 +131,37 @@ function library() {
     '<button data-act="demo" class="gameEntry"><span><strong>Donald Byrne vs Bobby Fischer</strong><small>Sample · Game of the Century · 1956</small></span>'+icon('next')+'</button><button data-act="import" class="primary full">'+icon('plus')+'Import game</button>','library')
 }
 function settings() {
-  const options=[[8,'Quick · Depth 8'],[11,'Balanced · Depth 11'],[15,'Deep · Depth 15'],[18,'Thorough · Depth 18']]
+  const strengths=[[8,'Fast',3270],[11,'Standard',3430],[15,'Deep',3500],[18,'Maximum',3560]]
   const check=(key,label)=>'<label class="switch">'+label+'<input type="checkbox" id="'+key+'" '+(prefs[key==='soundEnabled'?'sound':key]?'checked':'')+'></label>'
-  modal('Settings','<label for="engine">Review engine</label><select id="engine">'+
-    '<option value="lite">Stockfish 19 Lite (default)</option><option value="full" '+(prefs.engine==='full'?'selected':'')+'>Stockfish 19 Full</option></select>'+
-    '<p class="help">'+(localFull()?'Full is available locally.':'Full downloads 99 MB from UNPKG. Lite works offline.')+
-    (training.active?' Puzzles always use Lite.':' Choose Save &amp; reanalyze to change engines for this game.')+'</p>'+
-    '<label for="depth">Analysis depth</label><select id="depth">'+options.map(([v,n])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
-    '<p class="help">Both use one CPU thread. Deeper searches take longer and can change move grades.</p>'+
+  const engineSelect=(key,analysis=false)=>{
+    const full=localFull()?'99.2 MB local':'99.2 MB download'
+    const choices=[['full','Stockfish 19 ('+full+')'],['lite','Stockfish 19 Lite (1.85 MB included)']]
+    if(analysis) choices.push([null,'Torch 4 (73 MB · unavailable)'],[null,'Torch 4 Lite (6 MB · unavailable)'],['off','Engine Off'])
+    else choices.push([null,'Torch Human (unavailable)'])
+    return '<label for="'+key+'">Chess engine</label><select id="'+key+'">'+choices.map(([v,n])=>
+      '<option '+(v?'value="'+v+'"'+(prefs[key]===v?' selected':''):'disabled')+'>'+n+'</option>').join('')+'</select>'
+  }
+  const tabs=['Engine','Interface','Board'].map((name,i)=>'<button id="tab'+name+'" data-act="settingsTab" data-id="'+name+'" aria-controls="panel'+name+'" aria-pressed="'+(!i)+'" class="'+(i?'':'active')+'">'+name+'</button>').join('')
+  modal('Settings','<div class="tabs">'+tabs+'</div>'+
+    '<section id="panelEngine"><h3>Game review</h3>'+engineSelect('engine')+
+    '<label for="depth">Strength</label><select id="depth">'+strengths.map(([v,n,reference])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+' (≈'+reference+' Elo reference) · Depth '+v+'</option>').join('')+'</select>'+
+    '<p class="help">Elo references are Chess.com’s Torch Human presets. Tempo uses Stockfish depths and has no benchmarked Elo.</p>'+
+    '<h3>Analysis</h3>'+engineSelect('analysisEngine',true)+
+    '<p class="help">Applies to moves you try on the board. Engine Off keeps legal moves and undo available without grades or suggestions.</p>'+
+    '<p class="help">'+(localFull()?'Full is available locally.':'Full downloads from UNPKG on first use.')+' Puzzles use Lite. Torch sizes are for Chess.com only.</p></section>'+
+    '<section id="panelInterface" hidden>'+check('soundEnabled','Move sounds')+check('dark','Dark mode')+'</section>'+
+    '<section id="panelBoard" hidden>'+
     '<label for="theme">Board color</label><select id="theme">'+['walnut','sage','slate'].map(t=>'<option value="'+t+'" '+(prefs.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select>'+
     '<label for="boardArrow">Board arrow</label><select id="boardArrow">'+
     [['move','Best move · turn just played'],['reply','Best reply · side to move'],['off','Off']].map(([v,n])=>'<option value="'+v+'" '+((prefs.showArrows?prefs.arrowMode:'off')===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
     '<p class="help">Green shows the recommended move for the turn you just reviewed. Blue shows the best reply. In a line, the arrow follows the next step.</p>'+
-    check('coords','Board coordinates')+check('animations','Animate pieces')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
+    check('coords','Board coordinates')+check('animations','Animate pieces')+'</section>'+
     '<div class="row buttons"><button class="outline" data-act="save">'+(training.active?'Save settings':'Save for later')+'</button>'+(training.active?'':'<button class="primary" data-act="reanalyze">Save & reanalyze</button>')+'</div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
 }
 function details(){
   const {current:i,game,scores,reviews}=state
   const m=game.moves[i-1],r=reviews[i]
-  modal('Move grading',(r?'<h3>'+badge(r.label)+prefix(m)+m.san+' · '+r.label+'</h3><p>White evaluation '+formatScore(scores[i-1][0],2)+' → '+formatScore(scores[i][0],2)+'. Estimated points lost by '+side(m.color)+' are '+(r.loss*100).toFixed(1)+' per 100 games.'+(r.best?' This move matched the top engine line.':'')+'</p>':'')+
+  modal('Move grading','<h3>Game Rating</h3><p>Estimated Elo for this game only. Tempo compares move quality with a rough rating scale and gives your PGN rating more weight in short games. Without a rating, the estimate uses moves alone and is less reliable. Book moves and positions without a second engine line are excluded. A dash means too few decisions.</p><p class="help">Rounded to 50 points. This estimate is independent of Chess.com and does not change your rating.</p>'+(r?'<h3>'+badge(r.label)+prefix(m)+m.san+' · '+r.label+'</h3><p>White evaluation '+formatScore(scores[i-1][0],2)+' → '+formatScore(scores[i][0],2)+'. Estimated points lost by '+side(m.color)+' are '+(r.loss*100).toFixed(1)+' per 100 games.'+(r.best?' This move matched the top engine line.':'')+'</p>':'')+
     '<p>Tempo converts each evaluation into an estimated result for the mover, adjusted for their rating. Unknown ratings use 1500. The accuracy percentage averages a score that falls exponentially with each move’s loss.</p>'+
     '<p>Best matches Stockfish. Excellent loses under 2 percentage points, Good under 5, Inaccuracy under 10 and Mistake under 20. A larger loss is a Blunder.</p><p>Brilliant rewards a sound piece sacrifice after checking legal recaptures. Great rewards a critical defense or breakthrough that clearly beats the next choice. Routine recaptures and book moves do not earn either badge. A Miss lets a new winning chance slip away.</p>'+
     '<p class="help">These are independent estimates. Grades can differ from Chess.com and may change at higher depth. Scores are in pawns from White’s perspective. M indicates mate.</p>','details')
@@ -177,9 +189,17 @@ function dialogAction(act,id) {
     case 'settings':return settings()
     case 'details':return details()
     case 'options':return options()
+    case 'settingsTab':
+      for(const name of ['Engine','Interface','Board']){
+        $('panel'+name).hidden=name!==id
+        $('tab'+name).classList.toggle('active',name===id)
+        $('tab'+name).setAttribute('aria-pressed',String(name===id))
+      }
+      return
     case 'save':case 'reanalyze':
+      prefs.analysisEngine=['off','full'].includes($('analysisEngine').value)?$('analysisEngine').value:'lite'
       prefs.engine=$('engine').value==='full'?'full':'lite'
-      prefs.depth=Number($('depth').value)
+      if([8,11,15,18].includes(Number($('depth').value))) prefs.depth=Number($('depth').value)
       prefs.theme=$('theme').value
       const arrow=$('boardArrow').value
       prefs.showArrows=arrow!=='off'
@@ -188,7 +208,7 @@ function dialogAction(act,id) {
       prefs.sound=$('soundEnabled').checked
       showSettings()
       $('modal').close()
-      if (act==='save') {render();return notice('Settings saved. Engine and depth apply to new reviews.')}
+      if (act==='save') {refreshPracticeEngine();render();return notice('Settings saved. Review changes apply to new games.')}
       return action('retry')
     case 'retryLite':return loadGame(state.game.pgn,{engine:'lite',reanalyze:true,ply:state.current,flips:state.flips})
     case 'retry':return loadGame(state.game.pgn,{reanalyze:true,ply:state.current,flips:state.flips})

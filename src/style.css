@@ -418,3 +418,8 @@ dialog p{margin:10px 0 16px;color:var(--body);font-weight:550;overflow-wrap:anyw
   .practiceMove .eval{min-height:0}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.stat.gameRating{background:var(--wash);border-radius:10px;margin:5px 0;padding-block:10px}
+.gameRating strong{font-size:17px;font-variant-numeric:tabular-nums}
+.gameRating small{display:block;color:var(--dim);font-size:11px;font-weight:600}
+.gameRating button.textLink{font-size:13px;gap:4px;justify-content:flex-start;text-align:left;padding:0}

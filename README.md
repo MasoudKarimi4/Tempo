@@ -44,6 +44,12 @@ The chart shows the evaluation after each move, capped at ±5 pawns for display.
 
 **Key moments** collects big errors, missed opportunities and exceptional moves. **Summary** shows the largest loss, grade counts and both accuracy estimates. The numbers change as Stockfish works. Wait for the depth indicator to replace the position count before exporting an annotated PGN from the three-dot menu. This creates a new annotated main line. Keep the original file if you want its existing commentary or variations.
 
+### Game Rating
+
+After analysis finishes, **Summary** shows estimated Elo for each side below Accuracy. Select **Game Rating** for details. This is a single-game estimate, separate from the player’s account rating and from engine strength.
+
+Tempo uses a heuristic scale for move quality, excluding book moves and positions without two engine lines. Routine moves in nearly decided positions get a quarter of the usual weight. A minimum of five weighted decisions is required. The estimate blends the resulting score with the player's PGN rating (weighted like 18 decisions) and rounds to 50 points. Without a PGN rating, the estimate relies on move quality alone. The scale is uncalibrated and may differ substantially from [Chess.com’s Game Rating](https://support.chess.com/en/articles/10773754-how-is-game-rating-calculated-in-game-review).
+
 ### Read the clock
 
 In timed games, **Moves** shows when each move happened and the player's remaining clock. Select a move to see the time spent on it. For example, **At ≈5.8s · ≈2.5s spent · 00:58.1 left** means the move ended about 5.8 seconds into play. Times of a minute or longer use minutes and seconds.
@@ -91,13 +97,13 @@ Use these mouse controls in reviews, practice lines and puzzles. Drawing leaves 
 
 The **green arrow** shows what Stockfish recommended for the turn you just reviewed. The played move stays on the board. For example, step forward to 18.Bxb6 in the sample game. The highlighted squares show the bishop move and the arrow runs from a3 to c3 for 18.Qxc3.
 
-Use **Settings → Board arrow** to switch to a **blue arrow** for the best reply or choose **Off**. If you previously enabled reply arrows, Tempo keeps that setting.
+Use **Settings → Board → Board arrow** to switch to a **blue arrow** for the best reply or choose **Off**. If you previously enabled reply arrows, Tempo keeps that setting.
 
 ### Try a different move
 
 Drag a piece or tap it and then its destination to try a move from the recorded game or an engine line. Dots mark legal moves and rings mark captures. On touchscreens, start a navigation swipe on an empty square. For keyboard input, focus the board, press Enter and type the two squares, such as **a3c3**.
 
-**Your variation** is a temporary practice line. Stockfish grades the move, compares the evaluation before and after it from White’s perspective, and suggests a reply. Interactive searches use depth 8 in Quick and up to 11 otherwise to keep feedback fast. Deeper game reviews can give different evaluations.
+**Your variation** is a temporary practice line. Stockfish grades the move, compares the evaluation before and after it from White’s perspective, and suggests a reply. Interactive searches use depth 8 in Fast and up to 11 otherwise to keep feedback fast. Deeper game reviews can give different evaluations.
 
 - **Play reply** adds the engine’s response. **Try instead** replaces your last move with its suggestion.
 - **Undo** steps back. Select any move in the variation to revisit it. Playing a different move replaces the continuation.
@@ -123,19 +129,25 @@ Step through the game or an engine line to see each piece move. Disable **Animat
 
 **Great** highlights a critical defense or breakthrough that clearly beats the second engine choice. **Brilliant** requires a sound material offer worth at least two points after accounting for captures and a short sequence of legal recaptures. The opponent can decline the offer. Both grades require distinct alternatives and exclude book moves, routine recaptures and game-ending moves.
 
-In Quick and Balanced worker reviews, Tempo checks up to six candidates again at two extra plies, prioritizing sacrifices. The final grades use the deeper results when available. The in-page fallback skips this extra pass.
+In Fast and Standard worker reviews, Tempo checks up to six candidates again at two extra plies, prioritizing sacrifices. The final grades use the deeper results when available. The in-page fallback skips this extra pass.
 
-Stockfish 19 Lite runs with one worker and a 32 MiB hash table. Searches use MultiPV 2 and preserve the move history. The small neural network fits in the standalone file. The full build has greater playing strength and much higher storage requirements. Depth 11 is the default. Depth 8 is faster. Depth 15 or 18 is useful when a tactical verdict matters. The example was evaluated at depth 15. Results can change with depth and search history.
+Stockfish 19 Lite runs with one worker and a 32 MiB hash table. Searches use MultiPV 2 and preserve the move history. The small neural network fits in the standalone file. The full build has greater playing strength and much higher storage requirements. New profiles use Fast (depth 8). Standard (11), Deep (15) and Maximum (18) search further. Existing saved depths are preserved. The example was evaluated at depth 15. Results can change with depth and search history.
 
 Tempo's grades are independent estimates. It uses the bands in [Chess.com's classification overview](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc). The engine scores are converted to an expected result using an approximate logistic curve. The slope varies with rating and uses 1500 when none is available. A top engine move costs zero. Losses below 2, 5, 10 and 20 percentage points correspond to Excellent, Good, Inaccuracy and Mistake. A larger loss is a Blunder. Critical gaps between candidates, legal material offers, missed winning opportunities and known book positions can override these labels. See src/review.mjs for exact conditions. The accuracy score averages a normalized exponential penalty over each player's moves. These estimates are not official Chess.com Game Review or CAPS scores.
 
 The explanations use legal moves, attacks, pins, possible recaptures and the engine variations. They describe concrete features and can miss long-term positional ideas. A sacrifice label is a heuristic. Compare the lines and repeat at higher depth to check a critical position.
 
+### Engine settings
+
+**Settings → Engine** separates game review from analysis of moves you play on the board. Each defaults to Stockfish 19 Lite (1.85 MB bundled). Stockfish 19 Full (99.2 MB on first use) is optional in either section. Sizes refer to the WebAssembly files including their networks. **Engine Off** disables evaluation of your variations while preserving legal moves, undo and the recorded review. Puzzle feedback still uses Lite.
+
+Torch Human, Torch 4 and Torch 4 Lite are shown for comparison only. Tempo has no Torch runtime. The listed Torch sizes refer to Chess.com downloads. The Elo references beside each depth are Chess.com Torch Human preset labels, not measured ratings for Tempo’s Stockfish builds.
+
 ### Compatibility mode
 
-**Optional Stockfish 19 Full.** Choose **Settings → Review engine → Stockfish 19 Full → Save & reanalyze** for the larger neural network. **Save for later** keeps the current review. Full needs a browser worker. The hosted page and standalone file download about 99 MB from UNPKG on first use. The download contains no game data. Tempo checks the file against a pinned SHA-256 hash before starting the engine.
+**Optional Stockfish 19 Full.** Choose **Settings → Engine → Game review → Stockfish 19 → Save & reanalyze** for the larger neural network. **Save for later** keeps the current review. Full needs a browser worker. The hosted page and standalone file download about 99 MB from UNPKG on first use. The download contains no game data. Tempo checks the file against a pinned SHA-256 hash before starting the engine.
 
-The engine status shows download progress, verification and the number of positions analyzed. If the connection stalls, choose **Try again** or **Use Lite for this game**. The second option keeps Full as your preference for later games. Variations use the reviewed game's engine. Saved reviews and the sample keep their original scores until reanalyzed. Puzzle checks use Lite. Lite works offline on low-memory devices.
+The engine status shows download progress, verification and the number of positions analyzed. If the connection stalls, choose **Try again** or **Use Lite for this game**. The second option keeps Full as your preference for later games. Variations use the separate Analysis setting. Saved reviews and the sample keep their original scores until reanalyzed. Puzzle checks use Lite. Lite works offline on low-memory devices.
 
 Lite loads from memory. If the background worker fails to start or stops responding, Tempo automatically resumes the review in **Compatibility** mode. This runs the same Stockfish engine in the page with a 750 ms limit for each position, so deep searches may finish at lower depth. The board can briefly pause during a search. You can keep the file offline for pasted games and file imports.
 

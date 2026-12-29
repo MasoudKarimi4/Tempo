@@ -159,3 +159,21 @@ test('live WASM engine sees checkmate for White, returns two legal lines and sto
     assert.equal(b[0].pv.length,0)
   } finally {e.close()}
 })
+
+import {gameRating} from '../src/review.mjs'
+test('single-game Elo excludes book and forced decisions, respects rating and sample size',()=>{
+  function run(n,quality,rating,forced=false,label='Good'){
+    const g={players:{w:{rating}},moves:Array(n).fill({color:'w'})}
+    const r=[null,...Array(n).fill({accuracy:quality,start:.5,loss:.03,label})]
+    const lines=Array(n).fill(forced?[{}]:[{}, {pv:['e2e4']}])
+    return gameRating(g,r,lines,'w')
+  }
+  assert.equal(run(4,95,800),null)
+  assert.equal(run(20,99,800,true),null)
+  assert.equal(run(20,99,800,false,'Book'),null)
+  assert.ok(run(20,90,800).elo>run(5,90,800).elo)
+  assert.ok(run(20,90,800).elo>run(20,60,800).elo)
+  assert.ok(run(20,60,800).elo<800)
+  assert.equal(run(20,90,'?').base,null)
+  assert.equal(run(20,90,'?').elo%50,0)
+})

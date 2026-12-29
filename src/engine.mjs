@@ -33,7 +33,7 @@ export function createEngine(transport) {
       const searchLimit = /go depth (8|11)\b/.test(commands.at(-1)) ? 12000 : 60000
       timer = setTimeout(() => fail(new Error(starting ?
         'Stockfish did not finish starting. Check that WebAssembly is enabled in this browser.' :
-        'Position search stalled. Try Quick in Settings.')), starting ? (transport.full ? 30000 : 8000) : searchLimit)
+        'Position search stalled. Try Fast in Settings.')), starting ? (transport.full ? 30000 : 8000) : searchLimit)
       commands.forEach(transport.send)
     })
   }

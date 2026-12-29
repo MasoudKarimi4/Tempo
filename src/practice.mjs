@@ -23,7 +23,7 @@ function startPractice() {
     game.positions.push(practicePosition(board))
   }
   return {manual:true,base,game,board,moves,step:moves.length,scores:[],reviews:[],originalFlip:state.flips,
-    depth:Math.min(prefs.depth,11),engine:null,busy:false,error:''}
+    mode:prefs.analysisEngine,depth:Math.min(prefs.depth,11),engine:null,busy:false,error:''}
 }
 function practicePosition(board) {
   return {fen:board.fen(),turn:board.turn(),number:board.moveNumber(),end:positionEnd(board)}
@@ -86,10 +86,20 @@ function followEngine(replace) {
   if(move) playPractice(move.from,move.to,move.promotion,false,replace)
 }
 
+// Retire the old line identity so pending evaluations cannot repopulate cleared scores.
+function refreshPracticeEngine(){
+  const line=state.line
+  if(!line?.manual || training.active || line.mode===prefs.analysisEngine) return
+  const next={...line,mode:prefs.analysisEngine,scores:[],reviews:[],engine:null,busy:false,error:'',fallback:false}
+  state.line=next
+  line.engine?.close()
+  scorePractice(next)
+}
+
 // Serialize requests per worker, prioritizing the visible position. A position
 // object is also the identity of its path, even when two FENs look identical.
 async function scorePractice(line) {
-  if(line.busy || line.error || state.line!==line) return
+  if(line.mode==='off' || line.busy || line.error || state.line!==line) return
   line.busy=true
   try {
     while(state.line===line) {
@@ -100,7 +110,7 @@ async function scorePractice(line) {
       try {
         if(!line.engine) {
           const transport=line.fallback?inPageEngine:browserWorker
-          const binary=state.full ? await fullBytes() : DATA.binary
+          const binary=line.mode==='full' ? await fullBytes() : DATA.binary
           if(state.line!==line) return
           line.engine=createEngine(transport(binary))
           await line.engine.ready()
@@ -122,7 +132,7 @@ async function scorePractice(line) {
         if(state.line!==line) return
         line.engine?.close()
         line.engine=null
-        if(!state.full && !line.fallback){line.fallback=true;continue}
+        if(line.mode==='lite' && !line.fallback){line.fallback=true;continue}
         line.error=err.message || 'Stockfish stopped.'
         practiceCoach(line)
         return
@@ -136,7 +146,8 @@ function practiceCoach(line) {
   const review=reviews[i], label=review?.label, score=scores[i]?.[0], before=scores[i-1]?.[0]
   const better=review && !review.best && variation(game.positions[i-1],before,1)[0]
   const reply=variation(pos,score,1)[0]
-  const reason=!step ? 'Try a different move for '+side(pos.turn)+'.' :
+  const off=line.mode==='off'
+  const reason=off ? (pos.end || side(pos.turn)+' to move.') : !step ? 'Try a different move for '+side(pos.turn)+'.' :
     pos.end && pos.end!=='Checkmate' ? pos.end+' ends this variation in a draw.' :
     explain(game,scores,reviews,i)
   const engineError=line.error && (!score || (step && !review))
@@ -145,11 +156,11 @@ function practiceCoach(line) {
   const suggestion=(action,text,move)=>move?'<button data-act="'+action+'">'+text+' <b>'+move.san+'</b></button>':''
   const depth=score?.depth || before?.depth || line.depth
   $('coach').innerHTML='<div class="spread practiceHead"><span>'+icon('line',16)+'Your variation</span>'+
-    '<small>Depth '+depth+'</small>'+
+    '<small>'+(off?'Engine Off':(line.mode==='full'?'Full':'Lite')+' · Depth '+depth)+'</small>'+
     '<button data-act="back" class="textLink">Back to game '+icon('close',16)+'</button></div>'+
     '<div class="spread practiceMove"><h2>'+badge(label,'featured')+'<strong>'+moveTitle+'</strong>'+
     (label?'<span style="color:'+grades[label][1]+'">'+label+'</span>':'')+'</h2>'+
-    '<span class="eval" title="White evaluation">'+(engineError?'Paused':evalText)+'</span></div>'+
+    (off?'':'<span class="eval" title="White evaluation">'+(engineError?'Paused':evalText)+'</span>')+'</div>'+
     '<p>'+html(engineError?line.error:reason)+'</p>'+
     '<div class="sequence practiceSteps"><button data-act="step" data-id="0" class="'+(!step?'selected':'')+'">Start</button>'+
     moves.map((move,k)=>'<button data-act="step" data-id="'+(k+1)+'" class="'+(k+1===step?'selected':'')+'">'+prefix(move)+move.san+'</button>').join('')+'</div>'+

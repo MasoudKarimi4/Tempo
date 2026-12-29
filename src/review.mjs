@@ -91,6 +91,33 @@ export function classify(game,scores) {
   for (let i=1;i<=game.moves.length;i++) reviews.push(grade(game,scores,i,reviews[i-1]))
   return reviews
 }
+// A single-game heuristic. The anchors and shrinkage are Tempo's own
+// assumptions, not a regression fitted to Chess.com ratings.
+export function gameRating(game,reviews,scores,color) {
+  let total=0, weight=0, count=0
+  for(let i=1;i<=game.moves.length;i++){
+    const r=reviews[i]
+    if(!r || game.moves[i-1].color!==color || r.label==='Book' || !scores[i-1]?.[1]?.pv?.length) continue
+    // Discount routine conversions, but count moves that throw the win away.
+    const w=(r.start<.05 || r.start>.95) && r.loss<.05 ? .25 : 1
+    total+=r.accuracy*w
+    weight+=w
+    count++
+  }
+  if(weight<5) return null
+  const base=Number(game.players[color].rating)
+  const rated=Number.isInteger(base) && base>=100 && base<=3500
+  const quality=total/weight
+  // More separation near the high end, where errors are infrequent.
+  const scale=[[0,100],[55,400],[65,800],[75,1200],[83,1600],[89,2000],[94,2400],[98,2800],[100,3200]]
+  let k=1
+  while(k<scale.length-1 && quality>scale[k][0]) k++
+  const [a,low]=scale[k-1], [b,high]=scale[k]
+  const raw=low+(high-low)*(quality-a)/(b-a)
+  const estimate=rated ? base+(raw-base)*weight/(weight+18) : raw
+  return {elo:Math.round(estimate/50)*50,base:rated?base:null,count}
+}
+
 export function stats(game,reviews,c) {
   const items = reviews.filter((r,i)=>r && game.moves[i-1].color === c)
   const counts = Object.fromEntries(Object.keys(grades).map(label=>[label,items.filter(r=>r.label===label).length]))

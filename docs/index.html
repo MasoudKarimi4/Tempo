@@ -426,6 +426,11 @@ dialog p{margin:10px 0 16px;color:var(--body);font-weight:550;overflow-wrap:anyw
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+.stat.gameRating{background:var(--wash);border-radius:10px;margin:5px 0;padding-block:10px}
+.gameRating strong{font-size:17px;font-variant-numeric:tabular-nums}
+.gameRating small{display:block;color:var(--dim);font-size:11px;font-weight:600}
+.gameRating button.textLink{font-size:13px;gap:4px;justify-content:flex-start;text-align:left;padding:0}
+
 /* Puzzle practice shares the board, never the review controls or score. */
 #app.training .right,#app.training #meter,#app.training .controls,#app.training #boardHelp{display:none}
 .training .boardGroup{grid-template-columns:minmax(0,1fr)}
@@ -4046,7 +4051,7 @@ function createEngine(transport) {
       const searchLimit = /go depth (8|11)\b/.test(commands.at(-1)) ? 12000 : 60000
       timer = setTimeout(() => fail(new Error(starting ?
         'Stockfish did not finish starting. Check that WebAssembly is enabled in this browser.' :
-        'Position search stalled. Try Quick in Settings.')), starting ? (transport.full ? 30000 : 8000) : searchLimit)
+        'Position search stalled. Try Fast in Settings.')), starting ? (transport.full ? 30000 : 8000) : searchLimit)
       commands.forEach(transport.send)
     })
   }
@@ -4475,6 +4480,33 @@ function classify(game,scores) {
   for (let i=1;i<=game.moves.length;i++) reviews.push(grade(game,scores,i,reviews[i-1]))
   return reviews
 }
+// A single-game heuristic. The anchors and shrinkage are Tempo's own
+// assumptions, not a regression fitted to Chess.com ratings.
+function gameRating(game,reviews,scores,color) {
+  let total=0, weight=0, count=0
+  for(let i=1;i<=game.moves.length;i++){
+    const r=reviews[i]
+    if(!r || game.moves[i-1].color!==color || r.label==='Book' || !scores[i-1]?.[1]?.pv?.length) continue
+    // Discount routine conversions, but count moves that throw the win away.
+    const w=(r.start<.05 || r.start>.95) && r.loss<.05 ? .25 : 1
+    total+=r.accuracy*w
+    weight+=w
+    count++
+  }
+  if(weight<5) return null
+  const base=Number(game.players[color].rating)
+  const rated=Number.isInteger(base) && base>=100 && base<=3500
+  const quality=total/weight
+  // More separation near the high end, where errors are infrequent.
+  const scale=[[0,100],[55,400],[65,800],[75,1200],[83,1600],[89,2000],[94,2400],[98,2800],[100,3200]]
+  let k=1
+  while(k<scale.length-1 && quality>scale[k][0]) k++
+  const [a,low]=scale[k-1], [b,high]=scale[k]
+  const raw=low+(high-low)*(quality-a)/(b-a)
+  const estimate=rated ? base+(raw-base)*weight/(weight+18) : raw
+  return {elo:Math.round(estimate/50)*50,base:rated?base:null,count}
+}
+
 function stats(game,reviews,c) {
   const items = reviews.filter((r,i)=>r && game.moves[i-1].color === c)
   const counts = Object.fromEntries(Object.keys(grades).map(label=>[label,items.filter(r=>r.label===label).length]))
@@ -4731,7 +4763,7 @@ function startPractice() {
     game.positions.push(practicePosition(board))
   }
   return {manual:true,base,game,board,moves,step:moves.length,scores:[],reviews:[],originalFlip:state.flips,
-    depth:Math.min(prefs.depth,11),engine:null,busy:false,error:''}
+    mode:prefs.analysisEngine,depth:Math.min(prefs.depth,11),engine:null,busy:false,error:''}
 }
 function practicePosition(board) {
   return {fen:board.fen(),turn:board.turn(),number:board.moveNumber(),end:positionEnd(board)}
@@ -4794,10 +4826,20 @@ function followEngine(replace) {
   if(move) playPractice(move.from,move.to,move.promotion,false,replace)
 }
 
+// Retire the old line identity so pending evaluations cannot repopulate cleared scores.
+function refreshPracticeEngine(){
+  const line=state.line
+  if(!line?.manual || training.active || line.mode===prefs.analysisEngine) return
+  const next={...line,mode:prefs.analysisEngine,scores:[],reviews:[],engine:null,busy:false,error:'',fallback:false}
+  state.line=next
+  line.engine?.close()
+  scorePractice(next)
+}
+
 // Serialize requests per worker, prioritizing the visible position. A position
 // object is also the identity of its path, even when two FENs look identical.
 async function scorePractice(line) {
-  if(line.busy || line.error || state.line!==line) return
+  if(line.mode==='off' || line.busy || line.error || state.line!==line) return
   line.busy=true
   try {
     while(state.line===line) {
@@ -4808,7 +4850,7 @@ async function scorePractice(line) {
       try {
         if(!line.engine) {
           const transport=line.fallback?inPageEngine:browserWorker
-          const binary=state.full ? await fullBytes() : DATA.binary
+          const binary=line.mode==='full' ? await fullBytes() : DATA.binary
           if(state.line!==line) return
           line.engine=createEngine(transport(binary))
           await line.engine.ready()
@@ -4830,7 +4872,7 @@ async function scorePractice(line) {
         if(state.line!==line) return
         line.engine?.close()
         line.engine=null
-        if(!state.full && !line.fallback){line.fallback=true;continue}
+        if(line.mode==='lite' && !line.fallback){line.fallback=true;continue}
         line.error=err.message || 'Stockfish stopped.'
         practiceCoach(line)
         return
@@ -4844,7 +4886,8 @@ function practiceCoach(line) {
   const review=reviews[i], label=review?.label, score=scores[i]?.[0], before=scores[i-1]?.[0]
   const better=review && !review.best && variation(game.positions[i-1],before,1)[0]
   const reply=variation(pos,score,1)[0]
-  const reason=!step ? 'Try a different move for '+side(pos.turn)+'.' :
+  const off=line.mode==='off'
+  const reason=off ? (pos.end || side(pos.turn)+' to move.') : !step ? 'Try a different move for '+side(pos.turn)+'.' :
     pos.end && pos.end!=='Checkmate' ? pos.end+' ends this variation in a draw.' :
     explain(game,scores,reviews,i)
   const engineError=line.error && (!score || (step && !review))
@@ -4853,11 +4896,11 @@ function practiceCoach(line) {
   const suggestion=(action,text,move)=>move?'<button data-act="'+action+'">'+text+' <b>'+move.san+'</b></button>':''
   const depth=score?.depth || before?.depth || line.depth
   $('coach').innerHTML='<div class="spread practiceHead"><span>'+icon('line',16)+'Your variation</span>'+
-    '<small>Depth '+depth+'</small>'+
+    '<small>'+(off?'Engine Off':(line.mode==='full'?'Full':'Lite')+' · Depth '+depth)+'</small>'+
     '<button data-act="back" class="textLink">Back to game '+icon('close',16)+'</button></div>'+
     '<div class="spread practiceMove"><h2>'+badge(label,'featured')+'<strong>'+moveTitle+'</strong>'+
     (label?'<span style="color:'+grades[label][1]+'">'+label+'</span>':'')+'</h2>'+
-    '<span class="eval" title="White evaluation">'+(engineError?'Paused':evalText)+'</span></div>'+
+    (off?'':'<span class="eval" title="White evaluation">'+(engineError?'Paused':evalText)+'</span>')+'</div>'+
     '<p>'+html(engineError?line.error:reason)+'</p>'+
     '<div class="sequence practiceSteps"><button data-act="step" data-id="0" class="'+(!step?'selected':'')+'">Start</button>'+
     moves.map((move,k)=>'<button data-act="step" data-id="'+(k+1)+'" class="'+(k+1===step?'selected':'')+'">'+prefix(move)+move.san+'</button>').join('')+'</div>'+
@@ -5496,7 +5539,8 @@ function notice(message) {
   toastTimer = setTimeout(()=>$('toast').classList.remove('show'),3300)
 }
 const {arrows:legacyReplies=false,...storedPrefs}=keep('settings',{})
-const prefs = {depth:11,theme:'walnut',dark:false,showArrows:legacyReplies,arrowMode:legacyReplies?'reply':'move',coords:true,sound:true,animations:true,...storedPrefs}
+const prefs = {depth:8,engine:'lite',analysisEngine:'lite',theme:'walnut',dark:false,showArrows:legacyReplies,arrowMode:legacyReplies?'reply':'move',coords:true,sound:true,animations:true,...storedPrefs}
+if(!['full','lite','off'].includes(prefs.analysisEngine)) prefs.analysisEngine='lite'
 const state = {tab:'moves', flips:false, current:0, line:null, timer:null, engine:null}
 const imageSet = Object.fromEntries(Object.entries(DATA.pieces).map(([k,svg])=>[k,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replaceAll('#000','#222222').replaceAll('#fff','#fffdfa'))]))
 const pieceImg = (c,t) => '<img draggable="false" alt="" src="'+imageSet[c+t.toUpperCase()]+'">'
@@ -5744,7 +5788,7 @@ function drawBoard(animate=false) {
   const {kind,move:candidate} = practice
     ? line.step ? boardArrow({game:line.game,scores:line.scores,current:ply}) : {kind:'line',move:line.moves[0]?.lan}
     : boardArrow(state)
-  const hint = marks.hideHint || reviewing ? null : puzzle ? (puzzle.hint===2 && !puzzle.result ? game.moves[i]?.lan : null)
+  const hint = (practice && line.mode==='off') || marks.hideHint || reviewing ? null : puzzle ? (puzzle.hint===2 && !puzzle.result ? game.moves[i]?.lan : null)
     : prefs.showArrows && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(candidate) ? candidate : null
   if(hint) squares+='<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800">'+arrowShape(hint)+'</svg>'
   squares+='<svg id="boardMarks" aria-hidden="true" viewBox="0 0 800 800"></svg>'
@@ -5904,6 +5948,15 @@ function turningPoint(game,reviews,scores) {
   return '<button class="turning" data-act="jump" data-id="'+index+'">'+badge(reviews[index].label)+
     '<span><b>Biggest swing · '+prefix(m)+m.san+'</b><small>'+side(m.color)+' could have played '+better.san+' instead. '+formatScore(scores[index-1][0],2)+' → '+formatScore(scores[index][0],2)+'</small></span>'+icon('next',16)+'</button>'
 }
+function ratingRow(game,reviews,scores){
+  const cell=color=>{
+    const rating=gameRating(game,reviews,scores,color)
+    if(!rating) return '<strong>—<small>Too few moves</small></strong>'
+    const {elo,base,count}=rating
+    return '<strong>≈'+elo+'<small>'+(base?'PGN '+base:count+' moves')+'</small></strong>'
+  }
+  return '<div class="stat gameRating"><button class="textLink" data-act="details">Game Rating '+icon('info',14)+'</button>'+cell('w')+cell('b')+'</div>'
+}
 function drawList(centerSelected, incremental=false) {
   const {tab,game,current,scores,reviews}=state
   const list=$('list'), scroll=list.scrollTop
@@ -5930,6 +5983,7 @@ function drawList(centerSelected, incremental=false) {
   } else {
     const w=stats(game,reviews,'w'),b=stats(game,reviews,'b')
     list.innerHTML=turningPoint(game,reviews,scores)+'<div class="stat header"><b>Accuracy</b><strong>White '+w.accuracy+(w.n?'%':'')+'</strong><strong>Black '+b.accuracy+(b.n?'%':'')+'</strong></div>'+
+      (state.done?ratingRow(game,reviews,scores):'')+
       Object.keys(grades).map(label=>'<div class="stat"><span>'+badge(label)+label+'</span><b>'+w.counts[label]+'</b><b>'+b.counts[label]+'</b></div>').join('')+
       '<button class="textLink method" data-act="details">How grading works '+icon('info',16)+'</button>'
   }
@@ -6199,25 +6253,37 @@ function library() {
     '<button data-act="demo" class="gameEntry"><span><strong>Donald Byrne vs Bobby Fischer</strong><small>Sample · Game of the Century · 1956</small></span>'+icon('next')+'</button><button data-act="import" class="primary full">'+icon('plus')+'Import game</button>','library')
 }
 function settings() {
-  const options=[[8,'Quick · Depth 8'],[11,'Balanced · Depth 11'],[15,'Deep · Depth 15'],[18,'Thorough · Depth 18']]
+  const strengths=[[8,'Fast',3270],[11,'Standard',3430],[15,'Deep',3500],[18,'Maximum',3560]]
   const check=(key,label)=>'<label class="switch">'+label+'<input type="checkbox" id="'+key+'" '+(prefs[key==='soundEnabled'?'sound':key]?'checked':'')+'></label>'
-  modal('Settings','<label for="engine">Review engine</label><select id="engine">'+
-    '<option value="lite">Stockfish 19 Lite (default)</option><option value="full" '+(prefs.engine==='full'?'selected':'')+'>Stockfish 19 Full</option></select>'+
-    '<p class="help">'+(localFull()?'Full is available locally.':'Full downloads 99 MB from UNPKG. Lite works offline.')+
-    (training.active?' Puzzles always use Lite.':' Choose Save &amp; reanalyze to change engines for this game.')+'</p>'+
-    '<label for="depth">Analysis depth</label><select id="depth">'+options.map(([v,n])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
-    '<p class="help">Both use one CPU thread. Deeper searches take longer and can change move grades.</p>'+
+  const engineSelect=(key,analysis=false)=>{
+    const full=localFull()?'99.2 MB local':'99.2 MB download'
+    const choices=[['full','Stockfish 19 ('+full+')'],['lite','Stockfish 19 Lite (1.85 MB included)']]
+    if(analysis) choices.push([null,'Torch 4 (73 MB · unavailable)'],[null,'Torch 4 Lite (6 MB · unavailable)'],['off','Engine Off'])
+    else choices.push([null,'Torch Human (unavailable)'])
+    return '<label for="'+key+'">Chess engine</label><select id="'+key+'">'+choices.map(([v,n])=>
+      '<option '+(v?'value="'+v+'"'+(prefs[key]===v?' selected':''):'disabled')+'>'+n+'</option>').join('')+'</select>'
+  }
+  const tabs=['Engine','Interface','Board'].map((name,i)=>'<button id="tab'+name+'" data-act="settingsTab" data-id="'+name+'" aria-controls="panel'+name+'" aria-pressed="'+(!i)+'" class="'+(i?'':'active')+'">'+name+'</button>').join('')
+  modal('Settings','<div class="tabs">'+tabs+'</div>'+
+    '<section id="panelEngine"><h3>Game review</h3>'+engineSelect('engine')+
+    '<label for="depth">Strength</label><select id="depth">'+strengths.map(([v,n,reference])=>'<option value="'+v+'" '+(prefs.depth===v?'selected':'')+'>'+n+' (≈'+reference+' Elo reference) · Depth '+v+'</option>').join('')+'</select>'+
+    '<p class="help">Elo references are Chess.com’s Torch Human presets. Tempo uses Stockfish depths and has no benchmarked Elo.</p>'+
+    '<h3>Analysis</h3>'+engineSelect('analysisEngine',true)+
+    '<p class="help">Applies to moves you try on the board. Engine Off keeps legal moves and undo available without grades or suggestions.</p>'+
+    '<p class="help">'+(localFull()?'Full is available locally.':'Full downloads from UNPKG on first use.')+' Puzzles use Lite. Torch sizes are for Chess.com only.</p></section>'+
+    '<section id="panelInterface" hidden>'+check('soundEnabled','Move sounds')+check('dark','Dark mode')+'</section>'+
+    '<section id="panelBoard" hidden>'+
     '<label for="theme">Board color</label><select id="theme">'+['walnut','sage','slate'].map(t=>'<option value="'+t+'" '+(prefs.theme===t?'selected':'')+'>'+t[0].toUpperCase()+t.slice(1)+'</option>').join('')+'</select>'+
     '<label for="boardArrow">Board arrow</label><select id="boardArrow">'+
     [['move','Best move · turn just played'],['reply','Best reply · side to move'],['off','Off']].map(([v,n])=>'<option value="'+v+'" '+((prefs.showArrows?prefs.arrowMode:'off')===v?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
     '<p class="help">Green shows the recommended move for the turn you just reviewed. Blue shows the best reply. In a line, the arrow follows the next step.</p>'+
-    check('coords','Board coordinates')+check('animations','Animate pieces')+check('soundEnabled','Move sounds')+check('dark','Dark mode')+
+    check('coords','Board coordinates')+check('animations','Animate pieces')+'</section>'+
     '<div class="row buttons"><button class="outline" data-act="save">'+(training.active?'Save settings':'Save for later')+'</button>'+(training.active?'':'<button class="primary" data-act="reanalyze">Save & reanalyze</button>')+'</div><button data-act="licenses" class="textLink method">About Tempo and licenses</button>','settings')
 }
 function details(){
   const {current:i,game,scores,reviews}=state
   const m=game.moves[i-1],r=reviews[i]
-  modal('Move grading',(r?'<h3>'+badge(r.label)+prefix(m)+m.san+' · '+r.label+'</h3><p>White evaluation '+formatScore(scores[i-1][0],2)+' → '+formatScore(scores[i][0],2)+'. Estimated points lost by '+side(m.color)+' are '+(r.loss*100).toFixed(1)+' per 100 games.'+(r.best?' This move matched the top engine line.':'')+'</p>':'')+
+  modal('Move grading','<h3>Game Rating</h3><p>Estimated Elo for this game only. Tempo compares move quality with a rough rating scale and gives your PGN rating more weight in short games. Without a rating, the estimate uses moves alone and is less reliable. Book moves and positions without a second engine line are excluded. A dash means too few decisions.</p><p class="help">Rounded to 50 points. This estimate is independent of Chess.com and does not change your rating.</p>'+(r?'<h3>'+badge(r.label)+prefix(m)+m.san+' · '+r.label+'</h3><p>White evaluation '+formatScore(scores[i-1][0],2)+' → '+formatScore(scores[i][0],2)+'. Estimated points lost by '+side(m.color)+' are '+(r.loss*100).toFixed(1)+' per 100 games.'+(r.best?' This move matched the top engine line.':'')+'</p>':'')+
     '<p>Tempo converts each evaluation into an estimated result for the mover, adjusted for their rating. Unknown ratings use 1500. The accuracy percentage averages a score that falls exponentially with each move’s loss.</p>'+
     '<p>Best matches Stockfish. Excellent loses under 2 percentage points, Good under 5, Inaccuracy under 10 and Mistake under 20. A larger loss is a Blunder.</p><p>Brilliant rewards a sound piece sacrifice after checking legal recaptures. Great rewards a critical defense or breakthrough that clearly beats the next choice. Routine recaptures and book moves do not earn either badge. A Miss lets a new winning chance slip away.</p>'+
     '<p class="help">These are independent estimates. Grades can differ from Chess.com and may change at higher depth. Scores are in pawns from White’s perspective. M indicates mate.</p>','details')
@@ -6245,9 +6311,17 @@ function dialogAction(act,id) {
     case 'settings':return settings()
     case 'details':return details()
     case 'options':return options()
+    case 'settingsTab':
+      for(const name of ['Engine','Interface','Board']){
+        $('panel'+name).hidden=name!==id
+        $('tab'+name).classList.toggle('active',name===id)
+        $('tab'+name).setAttribute('aria-pressed',String(name===id))
+      }
+      return
     case 'save':case 'reanalyze':
+      prefs.analysisEngine=['off','full'].includes($('analysisEngine').value)?$('analysisEngine').value:'lite'
       prefs.engine=$('engine').value==='full'?'full':'lite'
-      prefs.depth=Number($('depth').value)
+      if([8,11,15,18].includes(Number($('depth').value))) prefs.depth=Number($('depth').value)
       prefs.theme=$('theme').value
       const arrow=$('boardArrow').value
       prefs.showArrows=arrow!=='off'
@@ -6256,7 +6330,7 @@ function dialogAction(act,id) {
       prefs.sound=$('soundEnabled').checked
       showSettings()
       $('modal').close()
-      if (act==='save') {render();return notice('Settings saved. Engine and depth apply to new reviews.')}
+      if (act==='save') {refreshPracticeEngine();render();return notice('Settings saved. Review changes apply to new games.')}
       return action('retry')
     case 'retryLite':return loadGame(state.game.pgn,{engine:'lite',reanalyze:true,ply:state.current,flips:state.flips})
     case 'retry':return loadGame(state.game.pgn,{reanalyze:true,ply:state.current,flips:state.flips})

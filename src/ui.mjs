@@ -1,7 +1,7 @@
 import { Chess } from '../vendor/chess.mjs'
 import { names, value, opponent, side, prefix, readGame, tag, variation, formatScore, clockText, positionEnd } from './game.mjs'
 import { fullBytes, browserWorker, createEngine, inPageEngine } from './engine.mjs'
-import { classify, grade, stats, explain, lineReason, grades, isCritical } from './review.mjs'
+import { classify, grade, stats, gameRating, explain, lineReason, grades, isCritical } from './review.mjs'
 import { icon } from './icons.mjs'
 
 const $ = id => document.getElementById(id)
@@ -17,7 +17,8 @@ function notice(message) {
   toastTimer = setTimeout(()=>$('toast').classList.remove('show'),3300)
 }
 const {arrows:legacyReplies=false,...storedPrefs}=keep('settings',{})
-const prefs = {depth:11,theme:'walnut',dark:false,showArrows:legacyReplies,arrowMode:legacyReplies?'reply':'move',coords:true,sound:true,animations:true,...storedPrefs}
+const prefs = {depth:8,engine:'lite',analysisEngine:'lite',theme:'walnut',dark:false,showArrows:legacyReplies,arrowMode:legacyReplies?'reply':'move',coords:true,sound:true,animations:true,...storedPrefs}
+if(!['full','lite','off'].includes(prefs.analysisEngine)) prefs.analysisEngine='lite'
 const state = {tab:'moves', flips:false, current:0, line:null, timer:null, engine:null}
 const imageSet = Object.fromEntries(Object.entries(DATA.pieces).map(([k,svg])=>[k,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replaceAll('#000','#222222').replaceAll('#fff','#fffdfa'))]))
 const pieceImg = (c,t) => '<img draggable="false" alt="" src="'+imageSet[c+t.toUpperCase()]+'">'
@@ -265,7 +266,7 @@ function drawBoard(animate=false) {
   const {kind,move:candidate} = practice
     ? line.step ? boardArrow({game:line.game,scores:line.scores,current:ply}) : {kind:'line',move:line.moves[0]?.lan}
     : boardArrow(state)
-  const hint = marks.hideHint || reviewing ? null : puzzle ? (puzzle.hint===2 && !puzzle.result ? game.moves[i]?.lan : null)
+  const hint = (practice && line.mode==='off') || marks.hideHint || reviewing ? null : puzzle ? (puzzle.hint===2 && !puzzle.result ? game.moves[i]?.lan : null)
     : prefs.showArrows && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(candidate) ? candidate : null
   if(hint) squares+='<svg class="hint" data-kind="'+kind+'" data-move="'+hint+'" aria-hidden="true" viewBox="0 0 800 800">'+arrowShape(hint)+'</svg>'
   squares+='<svg id="boardMarks" aria-hidden="true" viewBox="0 0 800 800"></svg>'
@@ -425,6 +426,15 @@ function turningPoint(game,reviews,scores) {
   return '<button class="turning" data-act="jump" data-id="'+index+'">'+badge(reviews[index].label)+
     '<span><b>Biggest swing · '+prefix(m)+m.san+'</b><small>'+side(m.color)+' could have played '+better.san+' instead. '+formatScore(scores[index-1][0],2)+' → '+formatScore(scores[index][0],2)+'</small></span>'+icon('next',16)+'</button>'
 }
+function ratingRow(game,reviews,scores){
+  const cell=color=>{
+    const rating=gameRating(game,reviews,scores,color)
+    if(!rating) return '<strong>—<small>Too few moves</small></strong>'
+    const {elo,base,count}=rating
+    return '<strong>≈'+elo+'<small>'+(base?'PGN '+base:count+' moves')+'</small></strong>'
+  }
+  return '<div class="stat gameRating"><button class="textLink" data-act="details">Game Rating '+icon('info',14)+'</button>'+cell('w')+cell('b')+'</div>'
+}
 function drawList(centerSelected, incremental=false) {
   const {tab,game,current,scores,reviews}=state
   const list=$('list'), scroll=list.scrollTop
@@ -451,6 +461,7 @@ function drawList(centerSelected, incremental=false) {
   } else {
     const w=stats(game,reviews,'w'),b=stats(game,reviews,'b')
     list.innerHTML=turningPoint(game,reviews,scores)+'<div class="stat header"><b>Accuracy</b><strong>White '+w.accuracy+(w.n?'%':'')+'</strong><strong>Black '+b.accuracy+(b.n?'%':'')+'</strong></div>'+
+      (state.done?ratingRow(game,reviews,scores):'')+
       Object.keys(grades).map(label=>'<div class="stat"><span>'+badge(label)+label+'</span><b>'+w.counts[label]+'</b><b>'+b.counts[label]+'</b></div>').join('')+
       '<button class="textLink method" data-act="details">How grading works '+icon('info',16)+'</button>'
   }
