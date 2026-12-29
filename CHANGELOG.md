@@ -1,5 +1,12 @@
 # Tempo changelog
 
+## Since 1.8.2
+
+- **Summary** now shows an estimated Game Rating for each player once the review finishes. Short games may have too few moves for an estimate.
+- You can now use different engines for the game review and the moves you try on the board. Choose **Engine Off** under **Analysis** to play out a line without hints or grades.
+- Settings are grouped into **Engine**, **Interface** and **Board**. The engine menu shows the size of each Stockfish build.
+- New reviews default to **Fast** on a fresh install. The four strength options are Fast, Standard, Deep and Maximum. If you already chose a depth, Tempo keeps it. The Elo figures beside the presets are Chess.com references.
+
 ## 1.8.2
 
 - Expanded the offline collection from 999 to 20,000 puzzles, with 5,000 per rating band. Older attempts remain playable from History.
